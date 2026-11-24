@@ -709,6 +709,41 @@ describe('env rule (D8)', () => {
 		expect(checkFileTool({ Source: 'notes.txt', Target: '.env' })).not.toBeNull();
 		expect(checkFileTool({ Target: '.env' }, 'constructor')).not.toBeNull();
 	});
+
+	// Grok 1.0.92's grep takes `pattern` (rg --regexp), `path`, `glob`, `-A`, `-B`, `-C`, `-i`, `type`, `head_limit` and
+	// `multiline` (its tool schema in a session of this repository, read 2026-11-24). The pattern is the text searched
+	// for; the path and the glob name files.
+	it("reads the pattern of Grok's grep as text, and only for a tool named grep (owner decision Q5 A, 2026-11-24)", () => {
+		expect(checkFileTool({ pattern: '.env.local', path: '.gitignore' }, 'grep')).toBeNull();
+		expect(checkFileTool({ pattern: '.env.local', path: 'src' }, 'grep')).toBeNull();
+		expect(checkFileTool({ pattern: '.dev.vars', glob: '*.ts' }, 'grep')).toBeNull();
+		expect(checkFileTool({ pattern: '.env', path: 'docs', head_limit: 20, multiline: false }, 'grep')).toBeNull();
+		expect(checkFileTool({ pattern: '.env.local', path: null, glob: 'docs/**/*.md', type: null, head_limit: null }, 'grep')).toBeNull();
+		expect(checkFileTool({ pattern: '.env.local', path: 'src' }, 'Grep')).toBeNull();
+		expect(checkFileTool({ pattern: 'KEY', path: 'tmp/.env.probe' }, 'grep')).not.toBeNull();
+		expect(checkFileTool({ pattern: 'KEY', glob: '.env*' }, 'grep')).not.toBeNull();
+		expect(checkFileTool({ pattern: '.env.local', path: 'config/.env.local' }, 'grep')).toMatchObject({ kind: 'env', match: '.env.local' });
+		expect(checkFileTool({ pattern: '.env.local', Target: '.env' }, 'grep')).toMatchObject({ kind: 'env', match: '.env' });
+		expect(checkFileTool({ pattern: { path: '.env.local' } }, 'grep')).not.toBeNull();
+		expect(checkFileTool({ pattern: ['.env.local'] }, 'grep')).not.toBeNull();
+	});
+
+	it('keeps a pattern a path in every tool not named grep, where it can name files (owner decision Q5 A, 2026-11-24)', () => {
+		expect(checkFileTool({ pattern: '.env' })).not.toBeNull();
+		expect(checkFileTool({ pattern: '**/.env*' }, 'Glob')).not.toBeNull();
+		expect(checkFileTool({ Pattern: '.env*', SearchDirectory: 'src' }, 'find_file')).not.toBeNull();
+		expect(checkFileTool({ pattern: '.env.local' }, 'list_dir')).not.toBeNull();
+		expect(checkFileTool({ target_file: 'notes.md', pattern: '.env' }, 'read_file')).not.toBeNull();
+		expect(checkFileTool({ pattern: '.env.local', path: 'src' }, 'grep_search')).not.toBeNull();
+	});
+
+	// docs/agent/guardrails.md says a search whose filter names an env file plainly does not run. A brace list or a
+	// character class that spells the name still runs until decision Q4 A, so no case of that kind is pinned here.
+	it("denies Grok's grep whose glob names an env file plainly (review of Q5 A, 2026-11-24)", () => {
+		expect(checkFileTool({ pattern: 'KEY', glob: '.env.local' }, 'grep')).toMatchObject({ kind: 'env', match: '.env.local' });
+		expect(checkFileTool({ pattern: 'KEY', glob: 'config/.env.local' }, 'grep')).toMatchObject({ kind: 'env', match: '.env.local' });
+		expect(checkFileTool({ pattern: 'KEY', path: 'src', glob: '**/.env.production' }, 'grep')).toMatchObject({ kind: 'env', match: '.env.production' });
+	});
 });
 
 describe('suspicion (D4)', () => {
@@ -1231,6 +1266,26 @@ describe('the guard entry point, per host (D5, D6)', () => {
 		expect(spawnGuard('grok', { ...base, toolName: 'read_file', toolInput: { target_file: '.env' } }, env).status).toBe(2);
 		expect(spawnGuard('grok', { ...base, toolName: 'search_replace', toolInput: { file_path: 'src/.dev.vars', old_string: 'a', new_string: 'b' } }, env).status).toBe(2);
 		expect(spawnGuard('grok', { ...base, toolName: 'search_replace', toolInput: { file_path: 'src/a.ts', old_string: 'a', new_string: 'b' } }, env).status).toBe(0);
+	});
+
+	it('Grok: grep and monitor; a deny is exit 2 plus its JSON, and a grep for the words of an env file name runs (owner decision Q5 A, 2026-11-24)', () => {
+		const env = guardEnv({ GROK_HOOK_EVENT: 'PreToolUse' });
+		const base = { sessionId: 'g1', cwd: root, workspaceRoot: root, permissionMode: 'default', hook_event_name: 'PreToolUse', toolUseId: 'u1', toolInputTruncated: false };
+		const grep = only0or2(spawnGuard('grok', { ...base, toolName: 'grep', toolInput: { pattern: 'KEY', path: join(root, '.env.local') } }, env));
+		expect(grep.status).toBe(2);
+		expect(grep.stderr).toContain('env file (.env.local)');
+		expect(JSON.parse(grep.stdout)).toMatchObject({ decision: 'deny' });
+		expect(spawnGuard('grok', { ...base, toolName: 'grep', toolInput: { pattern: 'KEY', glob: '.env*' } }, env).status).toBe(2);
+		const words = { pattern: '.env.local', path: join(root, 'src') };
+		expect(spawnGuard('grok', { ...base, toolName: 'grep', toolInput: words }, env)).toEqual({ status: 0, stdout: '', stderr: '' });
+		const monitor = only0or2(spawnGuard('grok', { ...base, toolName: 'monitor', toolInput: { command: 'git commit --dry-run -m probe', description: 'probe' } }, env));
+		expect(monitor.status).toBe(2);
+		expect(monitor.stderr).toContain('git commit');
+		expect(JSON.parse(monitor.stdout)).toMatchObject({ decision: 'deny' });
+		expect(spawnGuard('grok', { ...base, toolName: 'monitor', toolInput: { command: 'cat .env.local', description: 'x' } }, env).status).toBe(2);
+		const tail = { command: 'tail -f tmp/log.txt | grep --line-buffered ERROR', description: 'errors' };
+		expect(spawnGuard('grok', { ...base, toolName: 'monitor', toolInput: tail }, env)).toEqual({ status: 0, stdout: '', stderr: '' });
+		expect(spawnGuard('grok', { ...base, toolName: 'monitor', toolInput: { description: 'no command' } }, env)).toEqual({ status: 0, stdout: '', stderr: '' });
 	});
 
 	it('Antigravity: run_command and file tools deny with its JSON and exit 0', () => {

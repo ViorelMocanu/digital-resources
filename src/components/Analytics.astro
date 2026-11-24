@@ -33,6 +33,11 @@ import SpeedInsights from '@vercel/speed-insights/astro';
 />
 
 <PostHog />
+<script>
+	import { startAnalytics } from '@utils/analyticsClient';
+
+	startAnalytics();
+</script>
 {/* @ts-ignore */}
 <SpeedInsights />
 

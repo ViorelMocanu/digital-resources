@@ -545,9 +545,14 @@ const TEXT_KEYS: ReadonlySet<string> = new Set(['query']);
 
 /**
  * More such names for one tool only, by its name in lower case: Antigravity's `edit_file` takes the old and new text as
- * `Target` and `Replacement` (agy 1.5.15). In another tool a `Target` can be the file written, so it stays a path there.
+ * `Target` and `Replacement` (agy 1.5.15), and Grok's `grep` takes the text it searches for as `pattern` (Grok 1.0.92,
+ * owner decision Q5 A). In another tool a `Target` can be the file written and a `pattern` a file-name glob (Claude
+ * Code's `Glob`, Antigravity's `find_file`), so each stays a path there.
  */
-const TOOL_TEXT_KEYS: ReadonlyMap<string, ReadonlySet<string>> = new Map([['edit_file', new Set([...TEXT_KEYS, 'target', 'replacement'])]]);
+const TOOL_TEXT_KEYS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+	['edit_file', new Set([...TEXT_KEYS, 'target', 'replacement'])],
+	['grep', new Set([...TEXT_KEYS, 'pattern'])],
+]);
 
 /** One string value of a tool input. */
 interface ToolString {

@@ -42,14 +42,15 @@ export interface SiteOptions {
 }
 
 /**
- * `page` is cut off from everything but the local server, so a test needs no network and loads no third party.
+ * `page` is cut off from everything but the local server, so a test needs no network and loads no third party. The
+ * block covers the whole browser context, so a link that opens a new tab reaches no other host either.
  * `errors` collects what went wrong while the page loaded: uncaught script errors, and files of the site itself
  * that the server could not give (a style sheet, a script or an image that is missing from the build).
  */
 export const test = base.extend<SiteOptions & { errors: string[] }>({
 	narrow: [false, { option: true }],
 	page: async ({ page }, use) => {
-		await page.route(
+		await page.context().route(
 			(url) => url.origin !== ORIGIN || url.pathname.startsWith(HOST_PROVIDED),
 			(route) => route.abort()
 		);

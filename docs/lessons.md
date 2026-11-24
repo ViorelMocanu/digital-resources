@@ -115,3 +115,21 @@ Mistakes this project has already made, so that no agent makes them again. Read 
 - **Check:** since 2026-11-15 (the owner's answer D5) ESLint runs with `--max-warnings=0` in `pnpm lint:js`, so a warning fails `pnpm lint`, `pnpm verify` and the CI workflow. Checked on a file with one `no-console` warning: exit 0 without the flag, exit 1 with it. With `--quiet` the warning lines are hidden but the run still fails (exit 1, "ESLint found too many warnings"): run without `--quiet` to see which warning it was.
 - **Second time:** 2026-11-20, the reports of Phase 5b gave the exit code of `pnpm verify` while `astro check` printed two hints as warning lines (JSDoc types in two TypeScript files), Astro printed a deprecation for the Markdown plugin keys, and the build logged an error for the home page's tweet. They were written down in earlier records, not in the reports; the owner found them in the push output. Checks since: `astro check` fails on a hint (`--minimumFailingSeverity hint` in `pnpm typecheck`), and `test/astroConfig.test.ts` fails when an integration sets the deprecated Markdown keys. Not a check yet: an error line in the build log, as Astro still exits 0.
 - **Status:** check
+
+### L-011: silenced checks that no check could see
+
+- **Date and area:** 2026-11-24, tooling
+- **What happened:** `AGENTS.md` forbids silencing a check (Never 5), yet the code carried 14 `@ts-ignore` comments in four `.astro` files (`PostHog.astro` 8, `ResourceFilter.astro` 3, `Header.astro` 2, `Analytics.astro` 1), all from the old site (7 October 2024), an `eslint-disable` in `src/env.d.ts`, a file ESLint ignores, and an `@ts-expect-error` inside a commented-out block of `astro.config.mjs`. `pnpm lint` never reads the `<script>` bodies of `.astro` files: the `.astro` block of `eslint.config.js` sets no processor. That hid 13 of the comments and 31 other problems. A review of the site found it on 2026-11-24 (workflow `wf_f2115eb0-738`), after Grok pointed at the analytics code.
+- **Why it matters:** a rule that no check enforces holds only while someone remembers it, and a lint that skips script bodies passes code nobody linted.
+- **Do instead:** fix the type instead of hiding it, in every file type (`AGENTS.md`, Never 5).
+- **Check:** rule only. Phase 6 builds it (owner, 2026-11-24, Q9 A): lint the script bodies, ban these comments in every file type, fix the 31 problems, remove the comments and clean the two inert ones.
+- **Status:** rule
+
+### L-012: state files named from a guessed time
+
+- **Date and area:** 2026-11-24, harness
+- **What happened:** in one session three state files were named ahead of the clock: `2026-11-24-1710-posthog-setup.md` (written at 17:06), `2026-11-24-1715-posthog-setup.md` (17:12) and `2026-11-24-1735-posthog-setup.md` (17:19, its `created` field said 17:35 as well). Each time the agent named the file from its own estimate of the time instead of reading the clock first. It had happened before: the index notes that `2026-11-14-2035-phase-5-due-fixes.md` was written at 20:30. `AGENTS.md` (Always 9) already asks for the system clock.
+- **Why it matters:** the index is sorted by the name, so a guessed time can put a snapshot above a newer one, and the next agent resumes from the wrong file.
+- **Do instead:** read the clock (`date '+%Y-%m-%d %H:%M'`) in the same turn, before naming a state file or writing its `created` field.
+- **Check:** rule only. The rule was already in `AGENTS.md` and failed three times in one session, so a check is due; the proposed one changes a hook and waits for the owner: the state hook's warning prints the clock's time and the file name it implies.
+- **Status:** rule

@@ -38,3 +38,12 @@
 - [x] 6.2 `pnpm build` passes through the wrapper (56 pages), and all 105 built files match the previous build once the build time in the two `article:*_time` tags is masked (that tag is a Phase 5 item)
 - [x] 6.3 `pnpm test:e2e` passes through the wrapper: 89 passed
 - [x] 6.4 The unit tests pass on Linux at the runner's path (local container): in `node:24-bookworm` as the non-root `node` user, with `CI` and `GITHUB_ACTIONS` set, the working tree at `/home/runner/work/digital-resources/digital-resources` (53 bytes), `pnpm install --frozen-lockfile --ignore-scripts` then `pnpm verify` exit 0: 1,050 passed, 10 skipped (the 3 case-insensitive file-system tests and the 7 cmd.exe cases; the POSIX stale-socket test ran), 0 warnings (2026-11-14)
+
+## 7. Tool gaps (owner, 2026-11-24, Q3 A to Q7 A)
+
+- [ ] 7.1 Q3 A: tests first, then judge Antigravity's `manage_task` input and Codex's `write_stdin` characters as shell text, and add the two names to their matchers
+- [ ] 7.2 Q4 A: tests first, then tidy path spellings before the env check, deny a search filter that could match an env file name, and deny a file-tool call with more strings than the guard reads
+- [ ] 7.3 Q5 A: tests first, then Grok's matcher `Bash|Read|Write|Edit|Grep|monitor` and `pattern` as text for `grep`
+- [ ] 7.4 Q6 A: tests first, then Antigravity's matcher gains `run_workflow` and the MCP and resource names; the guard denies `run_workflow` and Playwright's two code tools; `.claude/settings.json` denies the same two tools
+- [ ] 7.5 Q7 A: tests first, then read-only rules for `gh` and `vercel`; the `AGENTS.md` sentence on harness worktree, branch and pull request tools
+- [ ] 7.6 `docs/agent/guardrails.md` follows; `pnpm verify` passes; the owner's live probes (Antigravity, Codex, Grok)

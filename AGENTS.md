@@ -12,7 +12,7 @@ When two sources disagree, the higher one wins:
 ## The project in five lines
 
 1. resurse.dev is a Romanian catalogue of free learning resources for digital skills (front end, back end, design, marketing, security).
-2. It is an Astro site on Vercel, built from Markdown and data files in this repository. It has no accounts and stores nothing about visitors.
+2. It is an Astro site on Vercel, built from Markdown and data files in this repository. It has no accounts and no server of its own. Its pages load four analytics services (PostHog, Simple Analytics, Vercel Web Analytics and Speed Insights); PostHog runs only on the production hosts and, until decision N3 lands, keeps nothing in the browser.
 3. The repository is public, and so is everything written into it.
 4. The site is being upgraded from an old stack in phases; each phase must leave the pages looking exactly as before unless its change says otherwise.
 5. One owner. Agents build; the owner decides, and owns git.
