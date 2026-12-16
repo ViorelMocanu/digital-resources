@@ -4,9 +4,32 @@
  * load; the client router keeps the document across page swaps, so the listeners stay. Where PostHog is not loaded
  * (every host but production) the calls do nothing. The events and their properties are listed in
  * `docs/agent/posthog.md`.
+ *
+ * Nothing is imported at run time from `astro:transitions/client`: that module brings the router, with its own
+ * listeners, into this bundle. The router's events are read through a structural check, typed by `import type` only.
  */
-import { type PageDetails, type PageKind, forgetOldProject, helpLink, listPosition, outboundTarget, pageDetails, resourceAction, searchDetails } from './analytics';
+import {
+	type LinkPlace,
+	type LoadType,
+	type NavArea,
+	type NavSource,
+	type PageDetails,
+	type PageKind,
+	forgetOldProject,
+	helpLink,
+	isLinkActivation,
+	isSameTabClick,
+	listPosition,
+	navArea,
+	outboundTarget,
+	pageDetails,
+	pageLoadType,
+	resourceAction,
+	resourcePageDetails,
+	searchDetails,
+} from './analytics';
 import { PAGE_SIZE } from '@config';
+import type { TransitionBeforeSwapEvent } from 'astro:transitions/client';
 
 /** The one PostHog method the site calls. */
 interface PostHogCapture {
@@ -28,6 +51,12 @@ const LIST_ITEMS = 'ol.ResourceList > li.ResourceItem';
 /** The path of the page before the current one, for `previous_path`; the document's referrer stays the same after a swap. */
 let previousPath: string | null = null;
 
+/** The part of the page that started the client-router navigation under way, for the next page view's `nav_area`. */
+let arrival: NavArea | null = null;
+
+/** The two fields of the router's `astro:before-swap` event that `nav_area` reads. */
+type SwapFields = Pick<TransitionBeforeSwapEvent, 'navigationType' | 'sourceElement'>;
+
 /**
  * Send one event. Never throws, and does nothing where PostHog is not loaded.
  * @param event The event's name.
@@ -43,10 +72,12 @@ function track(event: string, properties: Record<string, unknown>): void {
 
 /**
  * Describe the current page.
- * @returns Its kind and ids.
+ * @returns Its kind and ids; on a resource page also the resource's type, section, language and cost, from its hero.
  */
 function currentPage(): PageDetails {
-	return pageDetails(location.pathname, Array.from(document.body.classList));
+	const page = pageDetails(location.pathname, Array.from(document.body.classList));
+	if (page.page_kind !== 'resource') return page;
+	return { ...page, ...resourcePageDetails(document.getElementById('hero')?.dataset ?? {}) };
 }
 
 /**
@@ -59,22 +90,100 @@ function resourceIdFrom(href: string): string | undefined {
 	return first === 'r' ? id : undefined;
 }
 
-/** Send the page view of the current page, with its details, then remember its path. */
-function sendPageview(): void {
+/**
+ * Send the page view of the current page, with its details, then remember its path. A client-router page view says
+ * where it came from and how it was reached; any other one says how it was loaded, when it was not a plain load.
+ * @param load How a page view that is not a client-router swap came about, or null for a plain load or a swap.
+ */
+function sendPageview(load: LoadType | null): void {
 	const page = currentPage();
 	const properties: Record<string, unknown> = { ...page };
 	if (LIST_KINDS.has(page.page_kind)) properties['list_count'] = document.querySelectorAll(LIST_ITEMS).length;
-	if (previousPath !== null) properties['previous_path'] = previousPath;
+	if (load !== null) {
+		properties['load_type'] = load;
+	} else {
+		if (previousPath !== null) properties['previous_path'] = previousPath;
+		if (arrival !== null) properties['nav_area'] = arrival;
+	}
+	arrival = null;
 	track('$pageview', properties);
 	previousPath = location.pathname;
+}
+
+/**
+ * The type of the document's navigation entry, read so that an old browser cannot throw before the listeners start.
+ * @returns `navigate`, `reload`, `back_forward` or `prerender`, or undefined when the browser gives none.
+ */
+function navigationEntryType(): string | undefined {
+	try {
+		const [entry] = performance.getEntriesByType('navigation');
+		return entry !== undefined && 'type' in entry && typeof entry.type === 'string' ? entry.type : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * A page the browser restored from its back-forward cache runs no script again, and PostHog sends nothing: send its
+ * page view, which also gives the next `$pageleave` a page view of its own.
+ * @param event The page's `pageshow`.
+ */
+function onPageShow(event: PageTransitionEvent): void {
+	if (event.persisted) sendPageview(pageLoadType(undefined, true));
+}
+
+/**
+ * Check that an event is the router's `astro:before-swap`, by its fields rather than its class, whose import would
+ * bring the router module into this bundle.
+ * @param event The event.
+ * @returns True when it carries a navigation type.
+ */
+function isSwapEvent(event: Event): event is Event & SwapFields {
+	return 'navigationType' in event && typeof event.navigationType === 'string';
+}
+
+/**
+ * Where a link sits on the page.
+ * @param link The link.
+ * @returns The help list, the footer, the header, or the content.
+ */
+function linkPlace(link: Element): LinkPlace {
+	if (link.closest('[data-help-links]') !== null) return 'help';
+	if (link.closest('footer') !== null) return 'footer';
+	if (link.closest('header') !== null) return 'header';
+	return 'content';
+}
+
+/**
+ * Describe what started a client-router navigation.
+ * @param element The router's source element: the link, or the form or its submit button; undefined for back and forward.
+ * @returns A link with its classes and place, a form, or nothing.
+ */
+function navSource(element: Element | undefined): NavSource {
+	if (element === undefined) return { kind: 'none' };
+	if (element.closest('form') !== null) return { kind: 'form' };
+	const link = element.closest('a');
+	if (link === null) return { kind: 'none' };
+	return { kind: 'link', classes: Array.from(link.classList), place: linkPlace(link) };
+}
+
+/**
+ * Remember how the coming page swap was started, for the page view that follows it.
+ * @param event The router's `astro:before-swap`.
+ */
+function onBeforeSwap(event: Event): void {
+	if (!isSwapEvent(event)) return;
+	const source = event.sourceElement instanceof Element ? event.sourceElement : undefined;
+	arrival = navArea(event.navigationType, navSource(source));
 }
 
 /**
  * The click on a resource's title in a list.
  * @param link The link.
  * @param page The current page.
+ * @param event The click, or the middle click.
  */
-function trackListClick(link: HTMLAnchorElement, page: PageDetails): void {
+function trackListClick(link: HTMLAnchorElement, page: PageDetails, event: MouseEvent): void {
 	const items = Array.from(document.querySelectorAll<HTMLElement>(LIST_ITEMS));
 	const item = link.closest<HTMLElement>('li.ResourceItem');
 	const index = item === null ? -1 : items.indexOf(item);
@@ -84,6 +193,7 @@ function trackListClick(link: HTMLAnchorElement, page: PageDetails): void {
 		resource_type: link.dataset['resourceType'],
 		...(index < 0 ? {} : { list_position: listPosition(index, page.list_page, PAGE_SIZE) }),
 		list_count: items.length,
+		is_same_tab: isSameTabClick(event, link.target),
 	});
 }
 
@@ -105,11 +215,13 @@ function trackResourceAction(button: HTMLButtonElement, page: PageDetails): bool
 /**
  * Turn a click into an event: the menu, the categories panel, a resource's buttons and links, the help list, and
  * links that leave the site. It listens after the components' own handlers, so a toggle already shows its new state.
- * @param event The click.
+ * A middle click (`auxclick` with button 1) counts on links only; a right click and every other button count nowhere.
+ * @param event The click, or the middle click.
  */
 function onClick(event: MouseEvent): void {
-	if (!(event.target instanceof Element)) return;
+	if (!(event.target instanceof Element) || !isLinkActivation(event.type, event.button)) return;
 	const target = event.target;
+	if (event.type === 'auxclick' && target.closest('a[href]') === null) return;
 	const page = currentPage();
 
 	const menu = target.closest('#menuTrigger');
@@ -134,7 +246,7 @@ function onClick(event: MouseEvent): void {
 	const link = target.closest('a');
 	if (link === null) return;
 	if (link.matches('a.ResourceLink')) {
-		trackListClick(link, page);
+		trackListClick(link, page, event);
 		return;
 	}
 	const outbound = outboundTarget(link.href, location.href);
@@ -142,9 +254,9 @@ function onClick(event: MouseEvent): void {
 	if (link.matches('a.HeroResourceLink, a.HeroVisual') && !outbound.is_mailto) {
 		track('resource:link_click', {
 			...page,
-			resource_type: link.closest<HTMLElement>('[data-resource-type]')?.dataset['resourceType'],
 			link_place: link.matches('a.HeroResourceLink') ? 'title' : 'image',
 			destination_host: outbound.destination_host,
+			is_same_tab: isSameTabClick(event, link.target),
 		});
 		return;
 	}
@@ -200,16 +312,22 @@ function storageOrNone(get: () => Storage): Pick<Storage, 'removeItem'> {
 	}
 }
 
-/** Start: remove the old project's data, send the first page view, and listen. */
+/**
+ * Start: remove the old project's data, send the first page view, and listen. The page view after a swap is sent
+ * through a wrapper, so the event is not taken for its argument.
+ */
 export function startAnalytics(): void {
 	forgetOldProject(
 		document,
 		storageOrNone(() => window.localStorage),
 		storageOrNone(() => window.sessionStorage)
 	);
-	sendPageview();
-	document.addEventListener('astro:after-swap', sendPageview);
+	sendPageview(pageLoadType(navigationEntryType(), false));
+	document.addEventListener('astro:before-swap', onBeforeSwap);
+	document.addEventListener('astro:after-swap', () => sendPageview(null));
+	window.addEventListener('pageshow', onPageShow);
 	document.addEventListener('click', onClick);
+	document.addEventListener('auxclick', onClick);
 	document.addEventListener('submit', onSubmit, true);
 	document.addEventListener('change', onChange);
 	document.addEventListener('toggle', onToggle, true);

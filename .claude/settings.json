@@ -15,7 +15,9 @@
 			"Read(.env.production)",
 			"Edit(.env.production)",
 			"Read(.env.test)",
-			"Edit(.env.test)"
+			"Edit(.env.test)",
+			"mcp__plugin_playwright_playwright__browser_run_code_unsafe",
+			"mcp__plugin_playwright_playwright__browser_evaluate"
 		]
 	},
 	"hooks": {

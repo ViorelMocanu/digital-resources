@@ -12,7 +12,7 @@ When two sources disagree, the higher one wins:
 ## The project in five lines
 
 1. resurse.dev is a Romanian catalogue of free learning resources for digital skills (front end, back end, design, marketing, security).
-2. It is an Astro site on Vercel, built from Markdown and data files in this repository. It has no accounts and no server of its own. Its pages load four analytics services (PostHog, Simple Analytics, Vercel Web Analytics and Speed Insights); PostHog runs only on the production hosts and, until decision N3 lands, keeps nothing in the browser.
+2. It is an Astro site on Vercel, built from Markdown and data files in this repository. It has no accounts and no server of its own. Its pages load four analytics services (PostHog, Simple Analytics, Vercel Web Analytics and Speed Insights); PostHog runs only on the production hosts and keeps nothing in the browser.
 3. The repository is public, and so is everything written into it.
 4. The site is being upgraded from an old stack in phases; each phase must leave the pages looking exactly as before unless its change says otherwise.
 5. One owner. Agents build; the owner decides, and owns git.
@@ -44,7 +44,7 @@ Stop and ask the owner before any of these.
 
 ## Never
 
-1. **Never run a git command that changes anything:** add, commit, push, pull, fetch, merge, rebase, reset, restore, checkout, switch, stash, clean, rm, mv, or a branch, tag or config change. Never list git as a step in a plan, and never wait on a commit.
+1. **Never run a git command that changes anything:** add, commit, push, pull, fetch, merge, rebase, reset, restore, checkout, switch, stash, clean, rm, mv, or a branch, tag or config change. A harness tool that makes a worktree, a branch or a pull request counts as a git write. Never list git as a step in a plan, and never wait on a commit.
 2. **Never delete or move a file** without the owner's consent.
 3. **Never read, print or copy an env file** (`.env` and its variants; `.env.example` is fine). Never write a secret, a token, or a personal detail about the owner or anyone else into any file.
 4. **Never change a test to make it pass.** Never compute an expected value the way the code does. Never skip, delete or weaken a failing test.

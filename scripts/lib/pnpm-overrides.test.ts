@@ -52,6 +52,16 @@ describe('staleOverrides', () => {
 		expect(staleOverrides({ 'matcher@^9': '^11.0.1' }, installed, {})).toEqual(['matcher@^9: no installed package asks for matcher in the range ^9']);
 	});
 
+	// A value of '-' removes the package instead of forcing a version (tar under @mapbox/node-pre-gyp, December 2026).
+	// It has no floor to catch up with, so it expires only when the parent leaves or stops depending on the package.
+	it('keeps a removal while the parent still depends on the package, and reports it when the parent drops it', () => {
+		const archiver: Manifest[] = [{ name: 'installer', version: '2.0.3', dependencies: { archiver: '^7.4.0' } }];
+		expect(staleOverrides({ 'installer>archiver': '-' }, archiver, {})).toEqual([]);
+		const dropped: Manifest[] = [{ name: 'installer', version: '3.0.0', dependencies: {} }];
+		expect(staleOverrides({ 'installer>archiver': '-' }, dropped, {})).toEqual(['installer>archiver: installer no longer depends on archiver']);
+		expect(staleOverrides({ 'installer>archiver': '-' }, installed, {})).toEqual(['installer>archiver: no installed package is named installer']);
+	});
+
 	it("reads a $name value as the root package's own range for that name", () => {
 		expect(staleOverrides({ 'plugin>framework': '$framework' }, installed, { framework: '^7.4.7' })).toEqual([]);
 		expect(staleOverrides({ 'plugin>framework': '$framework' }, installed, { framework: '^4.0.0' })).toEqual(['plugin>framework: plugin@0.3.0 already asks for 4.0.0']);

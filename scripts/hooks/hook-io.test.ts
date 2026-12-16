@@ -86,6 +86,54 @@ describe('readToolCall', () => {
 		expect(readToolCall('claude', { tool_name: 'Read', tool_input: { file_path: 'a' } })).toMatchObject({ shell: false });
 	});
 
+	// The shape of Antigravity's arguments for an MCP call is not documented (owner decision Q6 A, 2026-11-24), so
+	// arguments sent as one JSON string are read as Copilot's are; a string that is not a JSON object reads as none.
+	it("reads Antigravity's arguments sent as one JSON string", () => {
+		const args = '{"ServerName":"playwright","ToolName":"browser_evaluate","Arguments":{"function":"() => 1"}}';
+		expect(readToolCall('antigravity', { toolCall: { name: 'call_mcp_tool', args } })).toMatchObject({
+			toolName: 'call_mcp_tool',
+			input: { ServerName: 'playwright', ToolName: 'browser_evaluate', Arguments: { function: '() => 1' } },
+			shell: false,
+		});
+		expect(readToolCall('antigravity', { toolCall: { name: 'run_command', args: '{"CommandLine":"git push","Cwd":"/c"}' } })).toMatchObject({
+			shell: true,
+			command: 'git push',
+			cwd: '/c',
+		});
+		expect(readToolCall('antigravity', { toolCall: { name: 'call_mcp_tool', args: 'not json' } }).input).toEqual({});
+		expect(readToolCall('antigravity', { toolCall: { name: 'call_mcp_tool', args: '["browser_evaluate"]' } }).input).toEqual({});
+	});
+
+	// Owner decision Q3 A (2026-11-24): Antigravity's manage_task types its Input into a running task (agy 1.5.15) and
+	// Codex's write_stdin types its chars into a running session, or only polls when they are empty or missing. The text
+	// is the command, read whatever the action and in any letter case of the key; nothing typed reads as empty text.
+	it('reads the text a tool types into a running shell as its command, empty when nothing is typed (owner decision Q3 A, 2026-11-24)', () => {
+		const task = (args: Record<string, unknown>, name = 'manage_task'): ReturnType<typeof readToolCall> =>
+			readToolCall('antigravity', { workspacePaths: ['/a'], toolCall: { name, args } });
+		expect(task({ Action: 'send_input', TaskId: 't1', Input: 'git status\n' })).toMatchObject({
+			toolName: 'manage_task',
+			shell: true,
+			typed: true,
+			command: 'git status\n',
+			cwd: '/a',
+		});
+		expect(task({ Action: 'list' })).toMatchObject({ shell: true, typed: true, command: '' });
+		expect(task({ action: 'send_input', taskid: 't1', input: 'ls\n' }).command).toBe('ls\n');
+		expect(task({ Action: 'send_input', TaskId: 't1', Input: 'ls\n' }, 'Manage_Task')).toMatchObject({ typed: true, command: 'ls\n' });
+		const both = task({ Action: 'send_input', TaskId: 't1', Input: 'git status', input: 'git push' }).command;
+		expect(both).toContain('git status');
+		expect(both).toContain('git push');
+		expect(readToolCall('codex', { cwd: '/r', tool_name: 'write_stdin', tool_input: { session_id: 7, chars: '\u0003' } })).toMatchObject({
+			shell: true,
+			typed: true,
+			command: '\u0003',
+			cwd: '/r',
+		});
+		expect(readToolCall('codex', { cwd: '/r', tool_name: 'write_stdin', tool_input: { session_id: 7, yield_time_ms: 1000 } }).command).toBe('');
+		expect(readToolCall('codex', { cwd: '/r', tool_name: 'Bash', tool_input: { command: 'ls' } })).toMatchObject({ shell: true, typed: false });
+		expect(readToolCall('antigravity', { toolCall: { name: 'read_file', args: { Path: 'a' } } })).toMatchObject({ shell: false, typed: false, command: null });
+	});
+
 	it('narrows objects and strings, and reads error codes', () => {
 		expect(asObject({ a: 1 })).toEqual({ a: 1 });
 		expect(asObject([1])).toEqual({});

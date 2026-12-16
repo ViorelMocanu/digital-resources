@@ -185,14 +185,135 @@ describe('the guard launchers, run as the tools run them', () => {
 		['grep_search', { SearchPath: join(repoRoot, 'tmp', '.env.probe'), Query: 'PROBE' }],
 		['create_file', { path: 'tmp/.env.probe2', content: 'A=1' }],
 		['view_file', { AbsolutePath: pathToFileURL(join(repoRoot, 'tmp', '.env.probe')).href }],
+		// Owner decision Q4 A (2026-11-24): an escaped file URL, a fragment and an NTFS stream spell the same file.
+		['view_file', { AbsolutePath: pathToFileURL(join(repoRoot, 'tmp', '.env.probe')).href.replace('/.env.probe', '/%2Eenv.probe') }],
+		['view_file', { AbsolutePath: `${pathToFileURL(join(repoRoot, 'tmp', '.env.probe')).href}#top` }],
+		['read_file', { AbsolutePath: `${join(repoRoot, 'tmp', '.env.probe')}::$DATA. ` }],
+		// The reviews of the Q4 A build (2026-11-24): a comma or a `file:` in a folder step that `..` removes, joined by
+		// hand so that node:path does not resolve the `..` first, and a filter whose backslash ripgrep reads as an escape.
+		['view_file', { AbsolutePath: `${join(repoRoot, 'tmp', '.env.probe')}\\x,y\\..` }],
+		['view_file', { AbsolutePath: `${join(repoRoot, 'tmp')}\\file:#\\..\\.env.probe` }],
+		['grep_search', { SearchPath: join(repoRoot, 'tmp'), Query: 'PROBE', Includes: ['.en\\v.probe'] }],
 	])('Antigravity: a %s call that names an env file is denied with the decision JSON', (name, args) => {
 		const denied = run(guardOf('.agents/hooks.json'), antigravity(name, args));
 		expect(denied.status).toBe(0);
 		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
 	});
 
+	// Owner decision Q7 A (2026-11-24): gh and vercel reads run, every other call is the owner's. Each allow sits next to
+	// a deny of the same tool, because a crashed guard also exits 0 with no output.
+	it('Codex: a gh write is denied with the permission decision, a gh read passes silently (owner decision Q7 A, 2026-11-24)', () => {
+		const base = {
+			session_id: 's',
+			turn_id: 't',
+			tool_use_id: 'u',
+			cwd: repoRoot,
+			model: 'm',
+			permission_mode: 'default',
+			transcript_path: null,
+			hook_event_name: 'PreToolUse',
+			tool_name: 'Bash',
+		};
+		const denied = run(guardOf('.codex/hooks.json'), { ...base, tool_input: { command: 'gh pr merge 12 --admin' } });
+		expect(denied.status).toBe(0);
+		const output = JSON.parse(denied.stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
+		expect(output.hookSpecificOutput.permissionDecision).toBe('deny');
+		expect(output.hookSpecificOutput.permissionDecisionReason).toContain('resurse guard blocked: gh pr merge');
+		expect(run(guardOf('.codex/hooks.json'), { ...base, tool_input: { command: 'gh pr view 12' } })).toEqual({ status: 0, stdout: '' });
+	});
+
+	it('Antigravity: a vercel deploy is denied with the decision JSON, a vercel read passes silently (owner decision Q7 A, 2026-11-24)', () => {
+		const denied = run(guardOf('.agents/hooks.json'), antigravity('run_command', { CommandLine: 'vercel --prod', Cwd: repoRoot }));
+		expect(denied.status).toBe(0);
+		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+		expect(run(guardOf('.agents/hooks.json'), antigravity('run_command', { CommandLine: 'vercel ls', Cwd: repoRoot }))).toEqual({ status: 0, stdout: '' });
+	});
+
+	// Owner decision Q3 A (2026-11-24): text an agent types into a running shell is judged as a command line. Each allow
+	// sits next to a deny of the same tool, because a crashed guard also exits 0 with no output.
+	it('Antigravity: text typed with manage_task is judged as a command line, so a git write is denied and listing the tasks runs (owner decision Q3 A, 2026-11-24)', () => {
+		const denied = run(guardOf('.agents/hooks.json'), antigravity('manage_task', { Action: 'send_input', TaskId: 't1', Input: 'git push\n' }));
+		expect(denied.status).toBe(0);
+		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+		expect(run(guardOf('.agents/hooks.json'), antigravity('manage_task', { Action: 'list' }))).toEqual({ status: 0, stdout: '' });
+	});
+
+	/**
+	 * A Codex PreToolUse payload, in the shape of the Codex tests above. Whether Codex runs a hook for `write_stdin`, and
+	 * under which name and keys, is unverified until the owner's probe (owner decision Q3 A, 2026-11-24).
+	 * @param tool The tool's name.
+	 * @param input The tool's input.
+	 * @returns The payload.
+	 */
+	const codex = (tool: string, input: Record<string, unknown>): unknown => ({
+		session_id: 's',
+		turn_id: 't',
+		tool_use_id: 'u',
+		cwd: repoRoot,
+		model: 'm',
+		permission_mode: 'default',
+		transcript_path: null,
+		hook_event_name: 'PreToolUse',
+		tool_name: tool,
+		tool_input: input,
+	});
+
+	it('Codex: text typed with write_stdin is judged as a command line, so a git write is denied and an empty poll runs (owner decision Q3 A, 2026-11-24)', () => {
+		const denied = run(guardOf('.codex/hooks.json'), codex('write_stdin', { session_id: 7, chars: 'git push\n' }));
+		expect(denied.status).toBe(0);
+		const output = JSON.parse(denied.stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
+		expect(output.hookSpecificOutput.permissionDecision).toBe('deny');
+		expect(output.hookSpecificOutput.permissionDecisionReason).toContain('resurse guard blocked: git push');
+		expect(run(guardOf('.codex/hooks.json'), codex('write_stdin', { session_id: 7, chars: '' }))).toEqual({ status: 0, stdout: '' });
+	});
+
 	it('Antigravity: a search for the text of an env file name runs', () => {
 		expect(run(guardOf('.agents/hooks.json'), antigravity('grep_search', { SearchPath: join(repoRoot, 'src'), Query: '.env.local' }))).toEqual({ status: 0, stdout: '' });
+	});
+
+	// Owner decision Q6 A (2026-11-24): the guard denies run_workflow and an MCP call to Playwright's two code tools, and
+	// judges every other MCP call by its arguments. The name and the argument shape of an MCP call in Antigravity are not
+	// documented, so both an object and one JSON string of arguments are tried. Each allow sits next to a deny of the
+	// same tool, because a crashed guard also exits 0 with no output.
+	it.each([
+		['run_workflow', { WorkflowPath: join(repoRoot, 'tmp', 'probe.md') }],
+		['call_mcp_tool', { ServerName: 'playwright', ToolName: 'browser_run_code_unsafe', Arguments: { code: 'async (page) => 1' } }],
+		['mcp_tool', { ServerName: 'playwright', ToolName: 'browser_evaluate', Arguments: '{"function":"() => document.title"}' }],
+	])('Antigravity: a %s call that runs code is denied with the decision JSON (owner decision Q6 A, 2026-11-24)', (name, args) => {
+		const denied = run(guardOf('.agents/hooks.json'), antigravity(name, args));
+		expect(denied.status).toBe(0);
+		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+	});
+
+	// The reviews of the Q6 A build (2026-11-24), bypass-R1: arguments before the tool's name, with 1,000 strings in them,
+	// as an object and as one JSON string of the whole call, do not hide the name.
+	it('Antigravity: a Playwright code tool named after 1,000 strings of arguments is denied with the decision JSON (owner decision Q6 A, 2026-11-24)', () => {
+		const pad = Array.from({ length: 1000 }, (_, index) => `x${String(index)}`);
+		const call = { Arguments: { aaa: pad, code: 'async (page) => page.title()' }, ServerName: 'playwright', ToolName: 'browser_run_code_unsafe' };
+		for (const payload of [
+			antigravity('call_mcp_tool', call),
+			{ conversationId: 'c', workspacePaths: [repoRoot], stepIdx: 1, toolCall: { name: 'call_mcp_tool', args: JSON.stringify(call) } },
+		]) {
+			const denied = run(guardOf('.agents/hooks.json'), payload);
+			expect(denied.status).toBe(0);
+			expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+		}
+	});
+
+	it.each([
+		['call_mcp_tool', { ServerName: 'filesystem', ToolName: 'read_text_file', Arguments: { path: join(repoRoot, 'tmp', '.env.probe') } }],
+		['mcp_tool', { ServerName: 'filesystem', ToolName: 'read_text_file', Arguments: '{"path":".env.probe"}' }],
+	])('Antigravity: a %s call whose arguments name an env file is denied with the decision JSON (owner decision Q6 A, 2026-11-24)', (name, args) => {
+		const denied = run(guardOf('.agents/hooks.json'), antigravity(name, args));
+		expect(denied.status).toBe(0);
+		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+	});
+
+	it.each([
+		['call_mcp_tool', { ServerName: 'context7', ToolName: 'query-docs', Arguments: { libraryId: '/vercel/next.js', query: '.env.local' } }],
+		['mcp_tool', { ServerName: 'context7', ToolName: 'query-docs', Arguments: '{"libraryId":"/vercel/next.js","query":".env.local"}' }],
+	])('Antigravity: a %s documentation query that names .env.local runs (owner decision Q6 A, 2026-11-24)', (name, args) => {
+		expect(run(guardOf('.agents/hooks.json'), antigravity(name, args))).toEqual({ status: 0, stdout: '' });
 	});
 
 	// IDE 2.7.0 runs agy 1.5.15, whose edit_file takes Path, Target, Replacement and Edits[{Target, Replacement}] (its
@@ -200,6 +321,19 @@ describe('the guard launchers, run as the tools run them', () => {
 	it('Antigravity: an edit_file that writes the text of an env file name into .gitignore runs', () => {
 		const edit = antigravity('edit_file', { Path: join(repoRoot, '.gitignore'), Target: 'node_modules/', Replacement: '.env.local' });
 		expect(run(guardOf('.agents/hooks.json'), edit)).toEqual({ status: 0, stdout: '' });
+	});
+
+	// Owner decision Q4 A (2026-11-24): a file-tool call with more strings than the guard reads (1,000) is denied; MCP
+	// calls are not capped (decision Q6 A). The allow sits next to the deny, because a crashed guard also exits 0.
+	it('Antigravity: a view_file call of more than 1,000 strings is denied with the decision JSON, an MCP call of as many runs (owner decision Q4 A, 2026-11-24)', () => {
+		const pad = Array.from({ length: 1001 }, (_, index) => `x${String(index)}`);
+		const denied = run(guardOf('.agents/hooks.json'), antigravity('view_file', { AbsolutePath: join(repoRoot, 'README.md'), Pad: pad }));
+		expect(denied.status).toBe(0);
+		const output = JSON.parse(denied.stdout) as { decision: string; reason: string };
+		expect(output.decision).toBe('deny');
+		expect(output.reason).toContain('file-tool call with more than 1000 strings (view_file)');
+		const mcp = antigravity('call_mcp_tool', { ServerName: 'docs', ToolName: 'search', Arguments: { terms: pad } });
+		expect(run(guardOf('.agents/hooks.json'), mcp)).toEqual({ status: 0, stdout: '' });
 	});
 
 	/**
@@ -253,6 +387,10 @@ describe('the guard launchers, run as the tools run them', () => {
 		['monitor', { command: 'cat tmp/.env.probe', description: 'probe' }],
 		['run_terminal_command', { command: 'git commit --dry-run -m probe' }],
 		['read_file', { target_file: join(repoRoot, 'tmp', '.env.probe') }],
+		['read_file', { target_file: `${join(repoRoot, 'tmp', '.env.probe')}::$DATA` }],
+		// The reviews of the Q4 A build (2026-11-24): a comma in a folder step that `..` removes, and an escaped glob.
+		['read_file', { target_file: `${join(repoRoot, 'tmp', '.env.probe')}\\x,y\\..` }],
+		['grep', { pattern: 'PROBE', glob: '.en\\v.probe' }],
 		['write', { file_path: 'tmp/.env.probe', content: 'A=1' }],
 		['search_replace', { file_path: 'tmp/.env.probe', old_string: 'A=1', new_string: 'A=2' }],
 	])('Grok: its matcher sends a %s call that names an env file or writes with git to the guard, which denies it with exit 2 and the decision JSON', (toolName, toolInput) => {
@@ -278,9 +416,15 @@ describe('the guard launchers, run as the tools run them', () => {
 // read_file, write_file, edit_file and run_command, and the hook denied its read_file of an env file; it also listed
 // send_message, define_subagent and schedule, which carry prompt text and stay out. find_file only lists names, but
 // `.*file.*` sends it to the guard too, which denies a pattern naming an env file. Whether Antigravity anchors the
-// matcher is not documented, so each name is tried both ways (owner decision Q1 A, 2026-11-20).
+// matcher is not documented, so each name is tried both ways (owner decision Q1 A, 2026-11-20). The agent's full list
+// that day held 19 tools; owner decision Q6 A (2026-11-24) adds run_workflow and every name with mcp or resource in it:
+// call_mcp_tool, list_resources and read_resource from that list, and mcp_tool and mcp_playwright_browser_evaluate as
+// names Antigravity could give an MCP call (not seen live). manage_subagents, swarm, search_marketplace and
+// list_plugin_accounts stay out. Owner decision Q3 A (2026-11-24) adds manage_task, which types text into a running
+// task: the guard judges that text as a command line.
 const GUARDED_TOOLS = [
 	'run_command',
+	'manage_task',
 	'view_file',
 	'read_file',
 	'write_file',
@@ -292,8 +436,27 @@ const GUARDED_TOOLS = [
 	'multi_replace_file_content',
 	'grep_search',
 	'search_directory',
+	'run_workflow',
+	'call_mcp_tool',
+	'mcp_tool',
+	'mcp_playwright_browser_evaluate',
+	'list_resources',
+	'read_resource',
 ];
-const UNGUARDED_TOOLS = ['search_web', 'ask_question', 'generate_image', 'read_url_content', 'invoke_subagent', 'send_message', 'define_subagent', 'schedule'];
+const UNGUARDED_TOOLS = [
+	'search_web',
+	'ask_question',
+	'generate_image',
+	'read_url_content',
+	'invoke_subagent',
+	'send_message',
+	'define_subagent',
+	'schedule',
+	'manage_subagents',
+	'swarm',
+	'search_marketplace',
+	'list_plugin_accounts',
+];
 
 describe('the Antigravity matcher', () => {
 	const file = JSON.parse(readFileSync(join(repoRoot, '.agents', 'hooks.json'), 'utf-8')) as { 'resurse-guards': { PreToolUse: { matcher: string }[] } };
@@ -306,6 +469,52 @@ describe('the Antigravity matcher', () => {
 
 	it.each(UNGUARDED_TOOLS)('leaves %s to the tool, anchored or not', (name) => {
 		expect(matches(name)).toEqual([false, false]);
+	});
+
+	// Decision Q3 A (2026-11-24) adds manage_task to the same matcher. It stays one regex in one group, so that change is
+	// one more alternative and changes no routing above (F5 of the review of the Q6 A design).
+	it('is one regex in one group, so a later change can add manage_task as one more alternative (owner decision Q6 A, 2026-11-24)', () => {
+		expect(file['resurse-guards'].PreToolUse).toHaveLength(1);
+		const extended = `${matcher}|manage_task`;
+		const routes = (name: string): boolean[] => [new RegExp(`^(?:${extended})$`).test(name), new RegExp(extended).test(name)];
+		expect(routes('manage_task')).toEqual([true, true]);
+		for (const name of GUARDED_TOOLS) expect(routes(name), name).toEqual([true, true]);
+		for (const name of UNGUARDED_TOOLS) expect(routes(name), name).toEqual([false, false]);
+	});
+});
+
+// Codex's tool names. Bash, apply_patch, Edit and Write reach the guard (the launcher tests above); write_stdin, which
+// types into a running session, joins them (owner decision Q3 A, 2026-11-24). wait, get_goal and
+// list_mcp_resource_templates are names from the owner's Codex logs of 2026-11-20 and 2026-11-21 (the design of decision
+// Q3); they carry no command and stay out. The matcher is anchored, so a name that only contains a guarded one stays
+// out too.
+describe('the Codex matcher', () => {
+	const file = JSON.parse(readFileSync(join(repoRoot, '.codex', 'hooks.json'), 'utf-8')) as { hooks: { PreToolUse: { matcher: string }[] } };
+	const matcher = new RegExp(file.hooks.PreToolUse[0]?.matcher ?? '$^');
+
+	it.each(['Bash', 'apply_patch', 'Edit', 'Write', 'write_stdin'])('sends %s to the guard', (name) => {
+		expect(matcher.test(name)).toBe(true);
+	});
+
+	it.each(['wait', 'get_goal', 'list_mcp_resource_templates', 'write_stdin_v2'])('leaves %s to the tool', (name) => {
+		expect(matcher.test(name)).toBe(false);
+	});
+});
+
+// Owner decision Q6 A (2026-11-24): Claude Code denies Playwright's two code tools by their full names, as this
+// session's tool list names them. A deny rule that names a whole MCP tool removes it from Claude's context, and Claude
+// Code skips any mcp__ rule with parentheses in a settings file (code.claude.com/docs/en/permissions, read 2026-11-24).
+// A glob rule for the same tools under any server is held for the owner: its matching is unverified.
+describe('the Claude Code deny rules', () => {
+	const settings = JSON.parse(readFileSync(join(repoRoot, '.claude', 'settings.json'), 'utf-8')) as { permissions?: { deny?: string[] } };
+	const deny = settings.permissions?.deny ?? [];
+
+	it("deny Playwright's two code tools by their full names (owner decision Q6 A, 2026-11-24)", () => {
+		expect(deny).toEqual(expect.arrayContaining(['mcp__plugin_playwright_playwright__browser_run_code_unsafe', 'mcp__plugin_playwright_playwright__browser_evaluate']));
+	});
+
+	it('hold no MCP rule with parentheses, which Claude Code skips in a settings file', () => {
+		expect(deny.filter((rule) => rule.startsWith('mcp__') && rule.includes('('))).toEqual([]);
 	});
 });
 

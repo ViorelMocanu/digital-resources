@@ -22,38 +22,65 @@ Set up on 2026-11-24 (OpenSpec change `posthog-setup`; its `design.md` gives the
 
 - **Where:** only on `resurse.dev` and `www.resurse.dev`. Local builds, the browser tests and every other host run no PostHog code.
 - **How:** PostHog's snippet, built by `posthogScript` in `src/utils/analytics.ts`, served as `/analytics.js` by `src/pages/analytics.js.ts` and loaded by `src/components/PostHog.astro`; the script checks the host before anything else. The events come from `src/utils/analyticsClient.ts`.
-- **Options** (`POSTHOG_OPTIONS`): EU hosts, `defaults: '2026-08-30'`, `person_profiles: 'identified_only'`, `persistence: 'memory'` (nothing kept in the browser until decision N3), page views sent by the site's own code, `$pageleave` on, the `s` and `inner-s` address parameters masked, autocapture off, exception capture pinned off.
-- **`before_send`** (`maskSearchWords`): masks `s` and `inner-s` in every string of an event, where PostHog's own masking does not reach (the referrer, nested properties, stack frames).
+- **Options** (`POSTHOG_OPTIONS`): EU hosts, `defaults: '2026-08-30'`, `person_profiles: 'identified_only'`, `persistence: 'memory'` (nothing kept in the browser, by the owner's decision N3 A of 2026-11-24), page views sent by the site's own code, `$pageleave` on, the `s` and `inner-s` address parameters masked, autocapture off. Exception capture on for unhandled errors and promise rejections, console errors off: `capture_exceptions` with all three fields, since PostHog fills a missing one with `false` (decision X1 A of 2026-11-24); it loads one more script per full load from PostHog's assets host, the one `array.js` comes from. Session replay and surveys pinned off with `disable_session_recording` and `disable_surveys` (decision X2 A of 2026-11-24).
+- **`before_send`** (`maskSearchWords`): masks `s` and `inner-s` in every string of an event, where PostHog's own masking does not reach (the referrer, nested properties, exception messages and stack frames).
 - **The previous project:** its cookie and storage entries are removed on every full page load, until 2027-12-01.
 - **To check the key** after copying it from PostHog's project settings: `Select-String -Path src\utils\analytics.ts -SimpleMatch (Get-Clipboard)` prints the line when it matches.
 
-Every event carries `page_kind` and the page's ids (`section_id`, `category_id`, `subcategory_id`, `resource_id`, `tag_id`, `list_page`). No event carries text a visitor typed, a full outbound address or an e-mail address.
+Every event the site's code sends carries `page_kind` and the page's ids (`section_id`, `category_id`, `subcategory_id`, `resource_id`, `tag_id`, `list_page`); on a resource page also `resource_type`, `resource_language`, `resource_cost` and `section_id`, which there is the resource's own section from its hero, not a part of the address. None of them carries text a visitor typed, a full outbound address or an e-mail address. `$exception` comes from PostHog's library: it carries what the error says, with `s` and `inner-s` masked. That promise covers the site's own events only: what the project can still switch on (below) can send more, and the conversations widget would send whatever a visitor types into it.
 
-**What the PostHog project can still switch on without a code change** (posthog-js source, read 2026-11-24): session replay, surveys, heatmaps, web vitals and console log capture follow the project's settings. Console log records carry the page address unmasked, and only `disable_external_dependency_loading` blocks them, together with every other feature PostHog loads later. Keep these off in the project unless the site's code and this page are changed with them.
+**What the PostHog project can still switch on without a code change.** From the posthog-js 1.454.2 source (read 2026-11-24) and the project's settings as read through the MCP connection (2026-11-24 at 19:30; an earlier read at about 18:50 is named where it differed):
 
-| Event                    | When                                               | Its own properties                                                   |
-| ------------------------ | -------------------------------------------------- | -------------------------------------------------------------------- |
-| `$pageview`              | Every full load and every client-router navigation | `list_count` on list pages (0 is an empty list), `previous_path`     |
-| `list:resource_click`    | A resource's title in a list                       | `resource_id`, `resource_type`, `list_position`, `list_count`        |
-| `resource:link_click`    | The resource's own link on its page                | `resource_type`, `link_place` (`title`, `image`), `destination_host` |
-| `search:form_submit`     | A search, from the header or a list                | `search_place`, `has_term`, `term_length`                            |
-| `list:filter_update`     | A filter checkbox                                  | `filter_group`, `filter_option`, `is_checked`                        |
-| `list:sort_update`       | A sort choice                                      | `sort_option`                                                        |
-| `list:panel_click`       | The filter or sort panel                           | `panel`, `is_open`                                                   |
-| `resource:action_click`  | Share, save, report, or the check mark             | `action`, `resource_id`                                              |
-| `help:link_click`        | A link of the help list                            | `help_link`                                                          |
-| `outbound:link_click`    | Any other link that leaves the site                | `destination_host` or `is_mailto`, `link_area`                       |
-| `menu:button_click`      | The menu button                                    | `is_open`                                                            |
-| `categories:panel_click` | The categories panel                               | `is_open`, `via`                                                     |
+- **Pinned in the code, whatever the project says:** autocapture (off), which kinds of error are captured (unhandled errors and rejections on, console errors off), session replay and surveys (off), storage (memory). The project's switches for autocapture, exception autocapture, replay and surveys change nothing on the site. Its error tracking settings still do (next bullet).
+- **Errors from browser extensions and injected browser scripts** (not in the 19:30 read, so their state in the project is unverified): PostHog drops them unless the project's error tracking switches their capture on (`errorTracking.captureExtensionExceptions`); the code leaves `error_tracking.captureExtensionExceptions` unset, so the project decides. Such an error's message can carry page text or text a visitor typed, and `before_send` masks only the values of `?s=`, `&s=`, `?inner-s=` and `&inner-s=`. The project's suppression rules can also drop errors. Only `error_tracking: { captureExtensionExceptions: false }` in the code pins them off; no decision covers that yet. Until one does, keep it off in the project.
+- **Product tours and the conversations widget** (not in the 19:30 read, so their state is unverified): each starts when the project switches it on, loads one more script from PostHog's assets host and adds to the page what the project sets up (a tour's steps, a chat panel). The conversations widget then sends the messages a visitor types into its text box to PostHog. Only `disable_product_tours: true` and `disable_conversations: true` in the code stop them; no decision covers that yet. Until one does, keep both off in the project.
+- **Dead clicks** (off in the project at 19:30; on at 18:50): `autocapture: false` does not stop them. A `$dead_click` carries the clicked element's details as autocapture would: its text, its attributes (a link's full `href`, a `mailto:` address included) and, for a link to another host, `$external_click_url`. Only `capture_dead_clicks: false` in the code stops them; no decision covers that yet. Until one does, keep dead clicks off in the project.
+- **Heatmaps, web vitals and performance capture** (on in the project at 19:30) do not depend on autocapture either. They file their points under the page address with `s` and `inner-s` masked.
+- **Console log capture**, for session replay and for the Logs product (both off in the project at 19:30; on at 18:50): when on, the library wraps the browser console and sends each line as a log record whose `url.full` is the page address, search words unmasked; `before_send` does not reach log records. In the code only `disable_external_dependency_loading` stops it, and that also stops exception capture and every other feature PostHog loads later. By decision X2 A the owner keeps it off in the project.
+- **Cookieless mode** (off in the project at 19:30; server hash mode was on at 18:50) changes nothing in the browser either way: the library counts without storage only when the code sets `cookieless_mode`, which decision N3 A leaves unset.
+
+| Event | When | Its own properties |
+| --- | --- | --- |
+| `$pageview` | Every full load, every client-router navigation, and a restore from the back-forward cache | `list_count` on list pages (0 is an empty list), `previous_path` and `nav_area` after a client-router navigation, `load_type` (`reload`, `back_forward`, `back_forward_cache`) only after a reload, a full load from the history or a restore; a plain full load carries no `load_type`, `previous_path` or `nav_area` |
+| `list:resource_click` | A resource's title in a list | `resource_id`, `resource_type`, `list_position`, `list_count`, `is_same_tab` |
+| `resource:link_click` | The resource's own link on its page | `link_place` (`title`, `image`), `destination_host`, `is_same_tab`; its `resource_type` comes with the page's details |
+| `search:form_submit` | A search, from the header or a list | `search_place`, `has_term`, `term_length` |
+| `list:filter_update` | A filter checkbox | `filter_group`, `filter_option`, `is_checked` |
+| `list:sort_update` | A sort choice | `sort_option` |
+| `list:panel_click` | The filter or sort panel | `panel`, `is_open` |
+| `resource:action_click` | Share, save, report, or the check mark | `action`, `resource_id` |
+| `help:link_click` | A link of the help list | `help_link` |
+| `outbound:link_click` | Any other link that leaves the site | `destination_host` or `is_mailto`, `link_area` |
+| `menu:button_click` | The menu button | `is_open` |
+| `categories:panel_click` | The categories panel | `is_open`, `via` |
+| `$exception` | An unhandled error or promise rejection in the page's scripts, other services' scripts included; one from a browser extension or an injected browser script only when the project captures those | PostHog's exception list (`$exception_list`: type, message, frames), masked by `before_send` |
 
 The search, the filters and the action buttons do nothing yet, so their events measure demand for them.
 
-**Project settings for the founder** (PostHog's labels on 2026-11-24, from its documentation, not clicked through):
+A middle click on a link counts as a click; a right click, and an open from the context menu or a long press, send nothing, so new-tab shares are desktop figures. `is_same_tab` is true only for a primary click with no Ctrl, Meta, Alt or Shift key on a link whose target is empty or `_self`, the client router's own rule: on `list:resource_click`, false means the resource page opens outside this chain. `nav_area` reads ten class names of the components (`NAV_AREA_CLASSES` in `src/utils/analytics.ts`, checked by the unit test); renaming one of them needs the map changed too. Its values: `history` (back or forward), `search_form`, `logo`, `main_menu`, `account` (the header's Login link), `breadcrumb`, `category_nav`, `classification` (a section, category or subcategory chip), `tag`, `pagination`, `resource_list`, then by place `help`, `footer`, `header`, `content`.
 
-- **Settings > Project > General > IP data capture configuration:** EU organisations default to not storing IP addresses; GeoIP still runs before the address is dropped.
+**Reading the data:**
+
+- Split section tiles by `page_kind`: on a list page `section_id` is the list's, on a resource page the resource's.
+- `list:panel_click` with `is_open` false is also sent when the site's code closes the other panel (`ResourceFilter.astro`) or the categories panel button closes it; count only `is_open` true.
+- A chain whose first page view has `load_type` `reload` or `back_forward` is not a new visit; one whose `$referring_domain` is a site host was opened from the site (a new tab, or a browser without View Transitions).
+- The type filter's `articol` is `resource_type` `text`, and `carte` has no filter option; the cost filter `costuri` uses the same words as `resource_cost` (`gratuit`, `premium`).
+- Errors by kind of page come from a join on `$pageview_id`. Its row with no `page_kind` mixes page views missing from the window and errors after 30 minutes idle, when PostHog forgets the current page view.
+
+**Project settings for the founder** (PostHog's labels on 2026-11-24, from its documentation, not clicked through; the states as read through the MCP connection on 2026-11-24 at 19:30):
+
+- **Settings > Project > General > IP data capture configuration:** the project discards IP addresses (`anonymize_ips: true`, since about 18:50). GeoIP runs before the address is dropped (PostHog documentation, historical, 2026-11-24).
+- **Authorized URLs:** `https://resurse.dev` and `https://www.resurse.dev` only.
 - **Filter out internal and test users:** add your own visits, for example by a host filter, and turn on "Filter test accounts" in Web Analytics.
-- **Session replay, surveys, heatmaps and web vitals** stay off unless switched on in the project; with memory storage, a replay or survey state does not outlive a full page load.
-- **Settings > Project > Web analytics > Enable cookieless tracking** is needed only if decision N3 chooses cookieless mode.
+- **Autocapture:** opted out in the project, and pinned off in the code.
+- **Exception autocapture:** on in the project; the code pins which kinds of error are captured (decision X1 A).
+- **Session replay and surveys** are pinned off in the code (decision X2 A), so their project switches change nothing. Replay was still on in the project at 19:30 and surveys unset; switching replay off keeps the settings from describing something the site does not do.
+- **Console log capture**, for replay and in the Logs product: off at 19:30; keep it off (decision X2 A). The exact labels are unverified.
+- **Dead clicks:** off at 19:30; keep them off until a decision covers `capture_dead_clicks` (above).
+- **Error tracking, the capture of exceptions from browser extensions:** keep it off until a decision covers `error_tracking` (above). Its state was not read; the exact label is unverified.
+- **Product tours and Conversations** (the support chat widget): keep both off until a decision covers `disable_product_tours` and `disable_conversations` (above). Their state was not read; the exact labels are unverified.
+- **Heatmaps, web vitals and performance capture** follow the project; all on at 19:30.
+- **Settings > Project > Web analytics > Enable cookieless tracking:** decision N3 A (2026-11-24) keeps cookieless mode off, so the code sets no `cookieless_mode`. Off in the project at 19:30, in line with the code.
 
 ## The connection
 

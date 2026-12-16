@@ -8,9 +8,9 @@
  * `iex`, `eval`, a heredoc fed to a shell, the package runners' shell modes, `wsl`); and the prefixes that run their
  * arguments (`env`, `sudo`, `timeout`, `xargs`, `Start-Process`, `pnpm exec`, `npx` and the rest). Each command
  * carries its words with a `quoted` and a `literal` flag, the dialect that read it, how deep it was nested, whether
- * a pipe feeds it, and a `dynamic` flag for shapes that cannot be read statically (a variable as the command word or
- * the git subcommand, `iex` or `eval` of a non-literal, a pipe into a shell, an interpreter one-liner); the guard's
- * suspicion check (design D4) covers those.
+ * a pipe feeds it, whether `xargs` adds words to its end, and a `dynamic` flag for shapes that cannot be read
+ * statically (a variable as the command word or the git subcommand, `iex` or `eval` of a non-literal, a pipe into a
+ * shell, an interpreter one-liner); the guard's suspicion check (design D4) covers those.
  *
  * The guard applies its rules to the union of the two readings, so it never has to know which shell runs the text. A
  * reading that breaks off (unbalanced quotes or brackets, nesting past depth 8, input over 64 KB) is not complete,
@@ -50,6 +50,8 @@ export interface SimpleCommand {
 	piped: boolean;
 	/** How deep it was nested: 0 at the top level. */
 	depth: number;
+	/** An `xargs` prefix ran it, through any prefix after that, so words it reads at run time are added to its end. */
+	appended?: true;
 }
 
 /** What one dialect read. */
@@ -1204,6 +1206,8 @@ interface Unwrapping {
 	words: Word[];
 	/** The last prefix was `xargs`, which appends arguments from standard input. */
 	viaXargs: boolean;
+	/** An `xargs` prefix came before, however many prefixes ago: its words still reach the end of the command. */
+	appended: boolean;
 	/** Push the current words as a command. */
 	emit: (dynamic: boolean) => void;
 	/** Read a wrapper's script as a further text, one level deeper, once per dialect. */
@@ -1801,13 +1805,14 @@ function interpreter(inline: (args: readonly Word[]) => boolean): Handler {
 }
 
 /**
- * `git`: dynamic when its subcommand cannot be read, or when `xargs` supplies it.
+ * `git`: dynamic when its subcommand cannot be read, or when `xargs` supplies it, also through a prefix after it
+ * (`xargs env git`).
  * @param state The unwrapping.
  * @returns Null: the handler emitted.
  */
 const unwrapGit: Handler = (state) => {
 	const call = readGitCall(state.words);
-	state.emit(call.dynamic || (state.viaXargs && call.sub === -1));
+	state.emit(call.dynamic || (state.appended && call.sub === -1));
 	return null;
 };
 
@@ -1850,8 +1855,11 @@ function unwrap(frame: Frame, dialect: Dialect, words: Word[], meta: Meta): void
 		meta,
 		words,
 		viaXargs: false,
+		appended: false,
 		emit: (dynamic) => {
-			frame.out.push({ words: state.words, redirects: meta.redirects, dialect, dynamic, piped: meta.piped, depth: frame.depth });
+			const command: SimpleCommand = { words: state.words, redirects: meta.redirects, dialect, dynamic, piped: meta.piped, depth: frame.depth };
+			if (state.appended) command.appended = true;
+			frame.out.push(command);
 		},
 		nest: (text, dialects) => {
 			if (meta.redirects.length > 0 && !wrapperEmitted) {
@@ -1891,6 +1899,7 @@ function unwrap(frame: Frame, dialect: Dialect, words: Word[], meta: Meta): void
 		}
 		if (next === null) return;
 		state.viaXargs = name === 'xargs';
+		state.appended ||= state.viaXargs;
 		state.words = next;
 	}
 	state.emit(true);
@@ -1903,14 +1912,16 @@ const GIT_GLOBAL_VALUED = new Set(['-C', '-c', '--git-dir', '--work-tree', '--na
 
 /**
  * Name a command word: its last path segment, lowercased, without `.exe`, `.cmd`, `.bat` or `.ps1` (design D2,
- * "Command words").
+ * "Command words"). On `win32` the dots and spaces that end it go first, as Windows drops them from a path: PowerShell
+ * runs `gh.exe.` and `'gh.exe '` as `gh.exe` (review of the Q7 A design, finding F6, 2026-11-24). `.` and `..` stay.
  * @param value The command word's value.
  * @param platform The platform: on `win32` a backslash also separates path segments.
  * @returns The name, such as `git`.
  */
 export function commandName(value: string, platform: NodeJS.Platform): string {
-	const segments = value.split(platform === 'win32' ? /[\\/]/ : /\//);
-	return (segments.at(-1) ?? '').toLowerCase().replace(/\.(?:exe|cmd|bat|ps1)$/, '');
+	const win32 = platform === 'win32';
+	const segment = (value.split(win32 ? /[\\/]/ : /\//).at(-1) ?? '').toLowerCase();
+	return (win32 ? segment.replace(/(?<=[^. ])[. ]+$/, '') : segment).replace(/\.(?:exe|cmd|bat|ps1)$/, '');
 }
 
 /**

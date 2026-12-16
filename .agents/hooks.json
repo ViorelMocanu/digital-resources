@@ -2,7 +2,7 @@
 	"resurse-guards": {
 		"PreToolUse": [
 			{
-				"matcher": "run_command|.*file.*|grep_search|search_directory",
+				"matcher": "run_command|manage_task|run_workflow|.*file.*|.*mcp.*|.*resource.*|grep_search|search_directory",
 				"hooks": [
 					{
 						"type": "command",

@@ -13,6 +13,20 @@
  *      files written or edited, agent replies since the last snapshot) to the gitignored scratch folder.
  *   3. After the compaction, session-start tells the agent which snapshot covers the session, or asks it to
  *      write one from the compaction summary and the capture.
+ * Both requests for a snapshot (1 and the asking form of 3) include the clock's time and the file name; see "Clock".
+ *
+ * Clock (lesson L-012 in docs/lessons.md: state files were named from a guessed time): stateNameHint reads the
+ * clock once per message and gives the local time and the state file name it implies. The pressure warning and
+ * every re-warning end with "The clock says YYYY-MM-DD HH:MM: name the snapshot docs/state/YYYY-MM-DD-HHMM-<slug>.md
+ * and give its created field the same time.": the snapshot is the agent's next tool call, so that reading is the
+ * one to use. Session-start's request for a snapshot includes, after "Write one now", "The clock said YYYY-MM-DD
+ * HH:MM when the compaction ended, which gives the name docs/state/YYYY-MM-DD-HHMM-<slug>.md" and asks the agent to
+ * read the clock (date '+%Y-%m-%d %H:%M') before it writes the snapshot, because its turn can start much later
+ * (after the owner's /compact, only with the owner's next message). The slug is the one of the last snapshot the
+ * session itself wrote with a Write or Edit (writtenSlug); without one, the placeholder <slug>, with a note to put
+ * the task slug in its place. A state path that a Read, a shell command or a brief only names never sets it.
+ * Session-start's message that names a covering snapshot carries no time: it asks for no file. now() is the hook's
+ * only clock: Date.now(), unless STATE_HOOK_TEST_NOW holds a time, which only the tests set.
  *
  * Numbers: T3 Code "Auto-compact after" is 450,000 tokens for the Claude providers. DEFAULT_POINT is 440,000
  * (compaction fires a little before the setting) and HEADROOM is 90,000, because the owner asked for an early first
@@ -36,10 +50,11 @@
  * Modes (first CLI argument):
  *   pressure       PostToolUse (all tools) and UserPromptSubmit. The context size is the token sum of the last
  *                  main-thread assistant usage entry in the transcript's tail. Within HEADROOM of the compaction
- *                  point it adds one message to the agent's context asking for a pause-point snapshot. The marker
- *                  .pressure-<session_id> keeps the size at the last warning; after every further REWARN_TOKENS
- *                  it warns again, unless the snapshot is current (then it only moves the marker). Below the line
- *                  the marker is removed and the next cycle starts. Subagent calls (agent_id) are skipped.
+ *                  point it adds one message to the agent's context asking for a pause-point snapshot, ending
+ *                  with the time and the file name (Clock). The marker .pressure-<session_id> keeps the size
+ *                  at the last warning; after every further REWARN_TOKENS it warns again, unless the snapshot is
+ *                  current (then it only moves the marker). Below the line the marker is removed and the next
+ *                  cycle starts. Subagent calls (agent_id) are skipped.
  *   pre-compact    PreCompact, manual and automatic. Records the trigger in .last-trigger-<session_id>, writes
  *                  the capture (<stamp>-capture-<session>.md) and its name in .capture-<session_id>, and on "auto" records
  *                  { tokens, session, at } in .auto-compact-points.json (newest KEEP_POINTS). It prints nothing
@@ -50,8 +65,9 @@
  *                  after compaction to the newest record of the same session.
  *   session-start  SessionStart, matcher "compact". Prints a reminder that Claude Code puts into the agent's
  *                  context in the first turn after compaction: the snapshot that covers the session, or a
- *                  request to write one now, with the paths of the summary and the capture. Either way the
- *                  agent's reply opens with "Resuming:" (original request, snapshot path, next step).
+ *                  request to write one now, with the compaction's time, the file name it implies and a request
+ *                  to read the clock first (Clock), and the paths of the summary and the capture. Either way the agent's reply opens with "Resuming:" (original
+ *                  request, snapshot path, next step).
  *
  * Every mode fails open: any error exits 0. Tests: scripts/hooks/state-snapshot.test.ts.
  */
@@ -74,6 +90,8 @@ const SCRATCH_DIR = 'tmp/compact-summaries';
 // A state file name: a date, an optional HHMM time (worker progress files have none), then the task slug.
 const STATE_NAME = String.raw`\d{4}-\d{2}-\d{2}(?:-\d{4})?-`;
 const STATE_PATH_RE = new RegExp(String.raw`docs[\\/]+state[\\/]+${STATE_NAME}[^"\\/]+\.md`);
+// A snapshot's own path, as a Write or Edit gives it: a timed name (date and HHMM) directly in docs/state/.
+const SNAPSHOT_PATH_RE = /docs[\\/]+state[\\/]+\d{4}-\d{2}-\d{2}-\d{4}-([\w.-]+)\.md$/;
 const STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})(?:-(\d{2})(\d{2}))?-.+\.md$/;
 const CAPTURE_MESSAGE_CHARS = 4000;
 const CAPTURE_OWNER_CHARS = 60000;
@@ -155,6 +173,15 @@ function compactionPoint() {
 const pad2 = (n) => String(n).padStart(2, '0');
 /** @param {number} n */
 const count = (n) => n.toLocaleString('en-US');
+
+/**
+ * The clock in ms: Date.now(), unless STATE_HOOK_TEST_NOW holds a time (the tests fix the clock with it).
+ * @returns {number}
+ */
+function now() {
+	const fixed = Date.parse(process.env.STATE_HOOK_TEST_NOW ?? '');
+	return Number.isFinite(fixed) ? fixed : Date.now();
+}
 
 /**
  * Trimmed text of a file, or `fallback` when it is missing or unreadable.
@@ -247,7 +274,7 @@ function newestStateAgeMinutes() {
 		match[4] === undefined
 			? statSync(join(stateDir, newest)).mtimeMs
 			: new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5])).getTime();
-	return (Date.now() - at) / 60000;
+	return (now() - at) / 60000;
 }
 
 /**
@@ -296,6 +323,25 @@ let cachedSlug;
 function taskSlug() {
 	if (cachedSlug === undefined) cachedSlug = sessionSlug(input.transcript_path);
 	return cachedSlug;
+}
+
+/**
+ * The task slug of the last snapshot (SNAPSHOT_PATH_RE) this session wrote with a main-thread Write or Edit, or
+ * null. Unlike sessionSlug, a state path that a Read, a shell command, an MCP call or a brief only names does not
+ * count, and neither does a worker progress file, whose name has no time.
+ * @param {string | undefined} path
+ * @returns {string | null}
+ */
+function writtenSlug(path) {
+	if (!path || !existsSync(path)) return null;
+	return lastInTranscript(path, 'state', (entry) => {
+		if (entry?.type !== 'assistant' || entry.isSidechain === true || !Array.isArray(entry.message?.content)) return undefined;
+		let slug;
+		for (const part of entry.message.content) {
+			if (part?.type === 'tool_use' && (part.name === 'Write' || part.name === 'Edit')) slug = SNAPSHOT_PATH_RE.exec(String(part.input?.file_path ?? ''))?.[1] ?? slug;
+		}
+		return slug;
+	});
 }
 
 /**
@@ -374,11 +420,34 @@ function localTime(ms) {
 }
 
 /**
- * Local timestamp in the convention's YYYY-MM-DD-HHMM form.
+ * Local timestamp in the convention's YYYY-MM-DD-HHMM form, for `ms` (default: now).
+ * @param {number} [ms]
  * @returns {string}
  */
-function localStamp() {
-	return localTime(Date.now()).replace(' ', '-').replace(':', '');
+function localStamp(ms = now()) {
+	return localTime(ms).replace(' ', '-').replace(':', '');
+}
+
+/**
+ * The sentence on the state file's name in a request for a snapshot (see "Clock" in the docblock): the local time of
+ * one clock reading and the name it implies, with the slug of the session's own last snapshot or the placeholder
+ * <slug>. The pressure warning's sentence says to use that time; session-start's says it is the compaction's and
+ * asks for one clock read first, because the agent's turn can start much later.
+ * @param {boolean} [afterCompaction] Whether the sentence is for session-start's request.
+ * @returns {string}
+ */
+function stateNameHint(afterCompaction = false) {
+	const at = now();
+	let slug = null;
+	try {
+		slug = writtenSlug(input.transcript_path);
+	} catch {
+		// Unreadable transcript: the placeholder stands in, and the rest of the message still goes out.
+	}
+	const name = `${STATE_DIR}/${localStamp(at)}-${slug ?? '<slug>'}.md${slug ? '' : ', with the task slug in place of <slug>'}`;
+	return afterCompaction
+		? `The clock said ${localTime(at)} when the compaction ended, which gives the name ${name}. Your turn may have started later, so read the clock (date '+%Y-%m-%d %H:%M') before you write the snapshot, and take its name and its created field from that reading.`
+		: `The clock says ${localTime(at)}: name the snapshot ${name}${slug ? '' : ','} and give its created field the same time.`;
 }
 
 /**
@@ -530,7 +599,7 @@ function buildCapture(path) {
 		'',
 		'Private: this file may hold personal details from the chat. It stays in the gitignored scratch folder and is never copied whole into a tracked file.',
 		'',
-		`- Written: ${localTime(Date.now())}, compaction trigger: ${trigger}`,
+		`- Written: ${localTime(now())}, compaction trigger: ${trigger}`,
 		`- Session: ${input.session_id ?? 'unknown'}`,
 		`- Window: the chat log since the last compaction (from ${localTime(windowStart)}), ${owner.length} owner messages`,
 		`- Agent replies: ${since === null ? 'the whole window (no snapshot found for this session)' : `since the last snapshot (${localTime(since)})`}`,
@@ -570,7 +639,7 @@ function main() {
 			rmSync(capturePointer, { force: true });
 			const tokens = trigger === 'auto' ? contextTokens(input.transcript_path) : null;
 			if (tokens !== null) {
-				const record = { tokens, session: input.session_id, at: new Date().toISOString() };
+				const record = { tokens, session: input.session_id, at: new Date(now()).toISOString() };
 				writeFileSync(pointsFile, JSON.stringify([...compactionRecords(), record].slice(-KEEP_POINTS)), 'utf8');
 			}
 		} catch {
@@ -624,7 +693,7 @@ function main() {
 			const current = newestTaskSnapshot() ?? `the newest state file for this task in ${STATE_DIR}/`;
 			message = `The context was just compacted (trigger: ${last}). A state snapshot already covered the latest work: ${current}. Read its sections 1, 2 and 5.${resume}`;
 		} else {
-			message = `The context was just compacted (trigger: ${last}) and no state snapshot covered the session's latest work. Write one now in ${STATE_DIR}/ with trigger: ${stateTrigger}, rebuilt from the compaction summary in your context (copies are under ${SCRATCH_DIR}/). Follow ${STATE_DIR}/README.md, including its content rules for a public repository, and say in section 10 that detail may have been lost.${resume}`;
+			message = `The context was just compacted (trigger: ${last}) and no state snapshot covered the session's latest work. Write one now in ${STATE_DIR}/ with trigger: ${stateTrigger}, rebuilt from the compaction summary in your context (copies are under ${SCRATCH_DIR}/). ${stateNameHint(true)} Follow ${STATE_DIR}/README.md, including its content rules for a public repository, and say in section 10 that detail may have been lost.${resume}`;
 		}
 		process.stdout.write(`${message}${captureNote}\n`);
 		return;
@@ -651,7 +720,9 @@ function main() {
 		const ask = first
 			? `Project rule (AGENTS.md, State files): at this point the agent writes a state snapshot with trigger: pause-point before any other tool call, following ${STATE_DIR}/README.md, tells the owner its path in one line, then carries on. It is not postponed to a later turn.`
 			: `The session has worked since its last state snapshot. Project rule (AGENTS.md, State files): the agent now writes a new snapshot with trigger: pause-point that supersedes it, before any other tool call, so that compaction keeps the latest decisions, wording and next step; it tells the owner the path in one line, then carries on.`;
-		process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name ?? 'PostToolUse', additionalContext: `${where} ${ask}` } }));
+		process.stdout.write(
+			JSON.stringify({ hookSpecificOutput: { hookEventName: input.hook_event_name ?? 'PostToolUse', additionalContext: `${where} ${ask} ${stateNameHint()}` } })
+		);
 		return;
 	}
 

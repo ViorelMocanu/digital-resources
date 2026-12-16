@@ -314,6 +314,26 @@ describe('command words', () => {
 		expect(commandName('C:\\bin\\git', 'linux')).toBe('c:\\bin\\git');
 	});
 
+	// Windows drops the dots and spaces at the end of a path, so PowerShell runs `gh.exe.` and `'gh.exe '` as gh.exe
+	// (review of the Q7 A design, finding F6, 2026-11-24). Elsewhere they name another file.
+	it.each([
+		['C:\\Program Files\\GitHub CLI\\gh.exe.', 'gh'],
+		['C:\\Program Files\\GitHub CLI\\gh.exe ', 'gh'],
+		['C:\\Program Files\\Git\\cmd\\git.exe.', 'git'],
+		['git.exe ', 'git'],
+		['C:\\tools\\vercel.cmd. .', 'vercel'],
+		['openspec. ', 'openspec'],
+		['.', '.'],
+		['..', '..'],
+	])('names %j as %j on win32, as Windows does', (word, name) => {
+		expect(commandName(word, 'win32')).toBe(name);
+	});
+
+	it('keeps a trailing dot or space outside win32', () => {
+		expect(commandName('/usr/bin/gh.', 'linux')).toBe('gh.');
+		expect(commandName('git ', 'linux')).toBe('git ');
+	});
+
 	it('never makes a quoted argument a command, but a quoted subcommand counts', () => {
 		expect(argv('git commit -m "never git push here"', 'bash')).toEqual([['git', 'commit', '-m', 'never git push here']]);
 		expect(argv('grep -rn "git push" docs', 'powershell')).toEqual([['grep', '-rn', 'git push', 'docs']]);
@@ -364,6 +384,30 @@ describe('dynamic', () => {
 		['echo "$HOME"', 'bash'],
 	] as const)('%j (%s) is not dynamic', (text, dialect) => {
 		expect(readShell(text, dialect, 'win32').commands.some((command) => command.dynamic)).toBe(false);
+	});
+
+	// xargs adds the words it reads to the end of the command, through any prefix after it (review of the Q7 A design,
+	// finding F4, 2026-11-24).
+	it('echo push | xargs env git (bash) is dynamic, as xargs supplies the subcommand through env', () => {
+		expect(readShell('echo push | xargs env git', 'bash', 'win32').commands.some((command) => command.dynamic)).toBe(true);
+	});
+
+	it.each([
+		['echo -X PUT | xargs gh api repos/o/r', ['gh', 'api']],
+		['echo x | xargs -n1 env timeout 9 gh pr view', ['gh', 'pr', 'view']],
+		['echo -D x | xargs git branch', ['git', 'branch']],
+		['ls | xargs pnpm exec vercel ls', ['vercel', 'ls']],
+	] as const)('%j marks the command xargs runs as one whose words it extends', (text, expected) => {
+		for (const dialect of ['bash', 'powershell'] as const) {
+			const command = readShell(text, dialect, 'win32').commands.find((each) => startsWith(each, [...expected], 'win32'));
+			expect(command?.appended, dialect).toBe(true);
+		}
+	});
+
+	it.each(['gh api repos/o/r', 'echo x | gh pr view', 'xargs -a list.txt echo; gh api user'])('%j marks no command whose words xargs extends where none does', (text) => {
+		const command = readShell(text, 'bash', 'win32').commands.find((each) => startsWith(each, ['gh'], 'win32'));
+		expect(command).toBeDefined();
+		expect(command?.appended).not.toBe(true);
 	});
 });
 

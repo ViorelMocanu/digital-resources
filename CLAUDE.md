@@ -10,9 +10,9 @@ Claude Code specifics only. Every rule is in `AGENTS.md`, which the first line o
 
 - **`guard.ts`** runs before every Bash, PowerShell and Monitor call. It blocks every git command that is not read-only, `openspec update`, `init`, `feedback` and `install`, and commands that read an env file. When it blocks, do not look for another route (a script, an alias, another shell): finish what you can and give the owner the exact command.
 - **`state-snapshot.mjs`** never blocks anything.
-    - At 350,000 tokens, and again every 40,000, it adds a message asking for a state file. Write the file before any other tool call.
+    - At 350,000 tokens, and again every 40,000, it adds a message asking for a state file, with the clock's time and the file name it implies. Write the file before any other tool call, under that name.
     - Before every compaction it saves a word-for-word capture of the session to `tmp/compact-summaries/`. That file is private: use it for exact wording, and never copy it whole into a tracked file.
-    - After a compaction it says which state file covers the session, or asks for one. Open that reply with "Resuming:".
+    - After a compaction it says which state file covers the session, or asks for one with the compaction's time and the name it implies; read the clock before you name that file. Open that reply with "Resuming:".
     - `/compact no-state` skips the capture.
 - The settings also deny reading and editing env files. `.env.example` stays readable.
 - If a hook misbehaves, tell the owner; do not edit or remove it yourself.

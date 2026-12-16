@@ -12,6 +12,7 @@ import ResourceTagList from '@components/ResourceTagList.astro';
 import { assertContentIntegrity } from '@utils/contentIntegrity';
 import { collections } from '@utils/collections';
 import { requireMinWidth } from '@utils/imageRules';
+import { resourceCost } from '@utils/analytics';
 
 // 1. Generate a new path for every collection entry
 export async function getStaticPaths() {
@@ -98,7 +99,14 @@ breadcrumbArray.push({
 	breadcrumbArray={breadcrumbArray}
 	cardFacts={[RESOURCE_TYPE_CHIPS[entry.data.type], ...(entry.data.rating === undefined ? [] : [{ text: formatRating(entry.data.rating) }])]}
 >
-	<div class="Hero" id="hero" data-resource-type={entry.data.type}>
+	<div
+		class="Hero"
+		id="hero"
+		data-resource-type={entry.data.type}
+		data-section-id={sectionSlug}
+		data-resource-language={entry.data.language}
+		data-resource-cost={resourceCost(entry.data.price)}
+	>
 		{entry.data.image && entry.data.image.imageUrl && entry.data.url && <a class="HeroVisual" href={entry.data.url} title={`Vizitează resursa: ${entry.data.title}`}>
 			<img src={entry.data.image.imageUrl} alt={entry.data.image.imageAlt} width={1200} height={600} class:list={['HeroImage', 'ExternalImage']} />
 		</a>}

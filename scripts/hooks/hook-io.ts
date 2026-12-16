@@ -103,14 +103,28 @@ export function hostActs(hint: HostHint, host: Host): boolean {
 /** The tool names whose input is a shell command. */
 const SHELL_TOOLS = new Set(['bash', 'powershell', 'monitor', 'shell', 'run_terminal_command', 'run_command', 'exec_command']);
 
+/**
+ * The tools that type text into a shell that is already running, by lower-case name, and the argument that holds the
+ * text, in lower case: Antigravity's `manage_task` (`Input`, which its `send_input` action delivers; agy 1.5.15) and
+ * Codex's `write_stdin` (`chars`; empty or missing, it only polls). The text is read whatever the action, and the
+ * key in any letter case, as a case-insensitive JSON decoder would read it (owner decision Q3 A, 2026-11-24). A `Map`,
+ * so a tool named `constructor` finds nothing.
+ */
+export const TYPED_TOOLS: ReadonlyMap<string, string> = new Map([
+	['manage_task', 'input'],
+	['write_stdin', 'chars'],
+]);
+
 /** A tool call, read out of any host's payload. */
 export interface ToolCall {
 	/** The tool's name as the host sent it; empty for Cursor's `beforeShellExecution`. */
 	toolName: string;
 	/** The tool's arguments. */
 	input: Record<string, unknown>;
-	/** The tool runs a shell command. */
+	/** The tool runs a shell command, or types into a running shell. */
 	shell: boolean;
+	/** The tool types into a running shell ({@link TYPED_TOOLS}): its command is the text it types, empty when none. */
+	typed: boolean;
 	/** The command text of a shell tool, or null when it has none. */
 	command: string | null;
 	/** The folder the call runs in, from the payload, or null. */
@@ -176,8 +190,24 @@ function commandText(input: Record<string, unknown>): string | null {
 }
 
 /**
+ * The text a typing tool sends: every string argument whose name is the tool's key in any letter case, one after the
+ * other on its own line.
+ * @param input The tool's input.
+ * @param key The argument's name, in lower case ({@link TYPED_TOOLS}).
+ * @returns The text; empty when nothing is typed (a poll, or an action without input).
+ */
+function typedText(input: Record<string, unknown>, key: string): string {
+	return Object.entries(input)
+		.filter((entry): entry is [string, string] => entry[0].toLowerCase() === key && typeof entry[1] === 'string')
+		.map(([, value]) => value)
+		.join('\n');
+}
+
+/**
  * Read the tool call out of a host's payload (Claude and Codex `tool_input`, Cursor's top-level `command`, Grok's
- * `toolInput`, Antigravity's `toolCall.args`, Copilot's `toolArgs`, which may be a JSON string).
+ * `toolInput`, Antigravity's `toolCall.args` and Copilot's `toolArgs`, either of which may be a JSON string; owner
+ * decision Q6 A, 2026-11-24, for Antigravity's). A typing tool's text ({@link TYPED_TOOLS}) is its command (owner
+ * decision Q3 A, 2026-11-24).
  * @param host The detected host.
  * @param payload The payload.
  * @returns The tool call.
@@ -188,7 +218,7 @@ export function readToolCall(host: Host, payload: Payload): ToolCall {
 	if (host === 'antigravity') {
 		const call = asObject(payload.toolCall);
 		toolName = typeof call.name === 'string' ? call.name : '';
-		input = asObject(call.args);
+		input = asObject(typeof call.args === 'string' ? parseJson(call.args) : call.args);
 	} else if (host === 'grok' && has(payload, 'toolInput')) {
 		toolName = typeof payload.toolName === 'string' ? payload.toolName : '';
 		input = asObject(payload.toolInput);
@@ -203,10 +233,12 @@ export function readToolCall(host: Host, payload: Payload): ToolCall {
 		toolName = typeof payload.tool_name === 'string' ? payload.tool_name : '';
 		input = asObject(payload.tool_input);
 	}
-	const shell = toolName === '' || SHELL_TOOLS.has(toolName.toLowerCase());
+	const typedKey = TYPED_TOOLS.get(toolName.toLowerCase());
+	const shell = toolName === '' || SHELL_TOOLS.has(toolName.toLowerCase()) || typedKey !== undefined;
 	const cwd =
 		firstString(payload.cwd) ?? firstString(input.Cwd) ?? firstString(payload.workspaceRoot) ?? firstString(payload.workspace_roots) ?? firstString(payload.workspacePaths);
-	return { toolName, input, shell, command: shell ? commandText(input) : null, cwd };
+	const command = typedKey !== undefined ? typedText(input, typedKey) : shell ? commandText(input) : null;
+	return { toolName, input, shell, typed: typedKey !== undefined, command, cwd };
 }
 
 /** What a Codex `apply_patch` header does to its file. */

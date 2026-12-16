@@ -22,10 +22,12 @@ const SITE_COOKIE_DOMAIN = '.resurse.dev';
 
 /**
  * PostHog's options. `defaults` pins the behaviour of that date while the snippet loads PostHog's current library.
- * No person profiles for anonymous visitors, nothing kept in the browser until decision N3 (`memory`), page views sent
- * by `analyticsClient.ts` with the page's details, and the search parameters masked in every recorded address. Only the
- * site's own events: autocapture off (it sends full outbound addresses, link text and e-mail addresses), and exception
- * capture pinned off, because left unset a setting in the PostHog project would decide.
+ * No person profiles for anonymous visitors, nothing kept in the browser (`memory`, the owner's decision N3 A of
+ * 2026-11-24), page views sent by `analyticsClient.ts` with the page's details, and the search parameters masked in
+ * every recorded address. Autocapture off: it sends full outbound addresses, link text and e-mail addresses. Exception
+ * capture on for unhandled errors and promise rejections, console errors off (decision X1 A); all three fields are
+ * written, because PostHog fills a missing one with false, and `before_send` masks the search words in each exception.
+ * Session replay and surveys pinned off (decision X2 A), so a setting in the PostHog project cannot start them.
  */
 export const POSTHOG_OPTIONS = {
 	api_host: 'https://eu.i.posthog.com',
@@ -38,7 +40,9 @@ export const POSTHOG_OPTIONS = {
 	mask_personal_data_properties: true,
 	custom_personal_data_properties: ['s', 'inner-s'],
 	autocapture: false,
-	capture_exceptions: false,
+	capture_exceptions: { capture_unhandled_errors: true, capture_unhandled_rejections: true, capture_console_errors: false },
+	disable_session_recording: true,
+	disable_surveys: true,
 } as const;
 
 /**
@@ -87,8 +91,17 @@ export type PageKind = 'home' | 'section' | 'category' | 'subcategory' | 'resour
 /** The ids a page carries in its address. */
 type PageId = 'section_id' | 'category_id' | 'subcategory_id' | 'resource_id' | 'tag_id';
 
+/** A resource's cost, in the words of the list filter's `costuri` group. */
+export type ResourceCost = 'gratuit' | 'premium';
+
+/**
+ * What a resource page adds to its events, read from its hero. There `section_id` is the resource's own section; on a
+ * list page it comes from the address, so the two never meet on one event.
+ */
+export type ResourcePageDetails = { resource_type?: string; section_id?: string; resource_language?: string; resource_cost?: ResourceCost };
+
 /** What every event says about the page it came from. */
-export type PageDetails = { page_kind: PageKind; list_page?: number } & Partial<Record<PageId, string>>;
+export type PageDetails = { page_kind: PageKind; list_page?: number } & Partial<Record<PageId, string>> & ResourcePageDetails;
 
 /** The list pages, by the template class of their body: their kind and the ids their address holds, in order. */
 const LIST_TEMPLATES: ReadonlyMap<string, { kind: PageKind; ids: readonly PageId[] }> = new Map([
@@ -233,6 +246,123 @@ export function helpLink(tagName: string, href: string | null): HelpLinkName | n
 	if (href === null) return null;
 	if (href.startsWith('mailto:')) return 'email';
 	return HELP_LINKS.get(href) ?? null;
+}
+
+/**
+ * Read a resource page's details from the data attributes of its hero.
+ * @param data The hero's `dataset`: `resourceType`, `sectionId`, `resourceLanguage` and `resourceCost`.
+ * @returns The details that are set; an empty value is left out, and the cost only when it is `gratuit` or `premium`.
+ */
+export function resourcePageDetails(data: Readonly<Record<string, string | undefined>>): ResourcePageDetails {
+	const details: ResourcePageDetails = {};
+	const { resourceType, sectionId, resourceLanguage, resourceCost: cost } = data;
+	if (resourceType) details.resource_type = resourceType;
+	if (sectionId) details.section_id = sectionId;
+	if (resourceLanguage) details.resource_language = resourceLanguage;
+	if (cost === 'gratuit' || cost === 'premium') details.resource_cost = cost;
+	return details;
+}
+
+/**
+ * Name a resource's cost for its page's hero.
+ * @param price The resource's price; 0 is free.
+ * @returns `gratuit` for 0, `premium` above it, or undefined when the resource has no price.
+ */
+export function resourceCost(price: number | undefined): ResourceCost | undefined {
+	if (price === undefined) return undefined;
+	return price > 0 ? 'premium' : 'gratuit';
+}
+
+/** Where a link sits on the page, for `nav_area` when none of its classes names an area. */
+export type LinkPlace = 'help' | 'footer' | 'header' | 'content';
+
+/** The part of the page that started a client-router navigation. */
+export type NavArea =
+	'history' | 'search_form' | 'logo' | 'main_menu' | 'account' | 'breadcrumb' | 'category_nav' | 'classification' | 'tag' | 'pagination' | 'resource_list' | LinkPlace;
+
+/** What started a client-router navigation: a link, with its classes and its place, a form, or nothing named. */
+export type NavSource = { kind: 'link'; classes: readonly string[]; place: LinkPlace } | { kind: 'form' } | { kind: 'none' };
+
+/**
+ * The link classes of the components that name an area. A link carries at most one of them. The unit test checks that
+ * each is still written in a component: renaming one there needs this map changed too.
+ */
+export const NAV_AREA_CLASSES: ReadonlyMap<string, NavArea> = new Map([
+	['Logo', 'logo'],
+	['MainMenuLink', 'main_menu'],
+	['Login', 'account'],
+	['BreadcrumbLink', 'breadcrumb'],
+	['ListNavLink', 'category_nav'],
+	['ListSubNavLink', 'category_nav'],
+	['ClassificationLink', 'classification'],
+	['ResourceTagLink', 'tag'],
+	['PaginationLink', 'pagination'],
+	['ResourceLink', 'resource_list'],
+]);
+
+/**
+ * Name the part of the page behind a client-router page view: back and forward first, then a search form, then the
+ * link's class, then its place.
+ * @param navigationType The router's navigation type: `push`, `replace` or `traverse`.
+ * @param source What started the navigation.
+ * @returns The area, or null when the router names no source.
+ */
+export function navArea(navigationType: string, source: NavSource): NavArea | null {
+	if (navigationType === 'traverse') return 'history';
+	if (source.kind === 'form') return 'search_form';
+	if (source.kind === 'none') return null;
+	for (const name of source.classes) {
+		const area = NAV_AREA_CLASSES.get(name);
+		if (area !== undefined) return area;
+	}
+	return source.place;
+}
+
+/** How a page view that is not a client-router swap came about. */
+export type LoadType = 'reload' | 'back_forward' | 'back_forward_cache';
+
+/**
+ * Name a page view that is not a client-router swap.
+ * @param navigationEntryType The type of the document's navigation entry, when the browser gives one.
+ * @param restored True when the browser restored the page from its back-forward cache; the entry then keeps its old type.
+ * @returns `back_forward_cache` for a restore, `reload` or `back_forward` from the entry, else null.
+ */
+export function pageLoadType(navigationEntryType: string | undefined, restored: boolean): LoadType | null {
+	if (restored) return 'back_forward_cache';
+	if (navigationEntryType === 'reload' || navigationEntryType === 'back_forward') return navigationEntryType;
+	return null;
+}
+
+/** The mouse buttons and keys of a click. */
+export interface LinkClick {
+	button: number;
+	ctrlKey: boolean;
+	metaKey: boolean;
+	altKey: boolean;
+	shiftKey: boolean;
+}
+
+/**
+ * Tell whether a click opens a link in this tab, by the client router's own rule: the primary button, no Ctrl, Meta,
+ * Alt or Shift key, and a link whose target is empty or `_self`.
+ * @param click The click.
+ * @param target The link's `target`.
+ * @returns True only when the link opens in this tab.
+ */
+export function isSameTabClick(click: LinkClick, target: string): boolean {
+	const modified = click.ctrlKey || click.metaKey || click.altKey || click.shiftKey;
+	return click.button === 0 && !modified && (target === '' || target === '_self');
+}
+
+/**
+ * Tell whether a mouse event can open a link: a click with the primary button, or a middle click, which browsers send
+ * as `auxclick`.
+ * @param type The event's type.
+ * @param button The event's button.
+ * @returns True for those two, false for a right click and every other button.
+ */
+export function isLinkActivation(type: string, button: number): boolean {
+	return (type === 'click' && button === 0) || (type === 'auxclick' && button === 1);
 }
 
 /**

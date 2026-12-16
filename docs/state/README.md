@@ -19,7 +19,7 @@ A snapshot at each natural pause of a long session is recommended. Frequent snap
 
 ## Names
 
-`docs/state/YYYY-MM-DD-HHMM-<task-slug>.md`, in the owner's local time, taken from the system clock.
+`docs/state/YYYY-MM-DD-HHMM-<task-slug>.md`, in the owner's local time, taken from the system clock. The state hook's context-pressure warning gives that time and the name it implies; after a compaction, read the clock before naming the file.
 
 - Reuse one slug for every snapshot of the same task; an OpenSpec change name is a good slug.
 - Several files a day are normal.
@@ -119,8 +119,17 @@ What could be wrong, what was not checked, and what was left out on purpose.
 
 | File | Trigger | What it holds |
 | --- | --- | --- |
+| [2026-11-24-2339-harness-h1b-tool-gaps.md](2026-11-24-2339-harness-h1b-tool-gaps.md) | pause-point | All three workflows done: decisions N3 A, X1 A, X2 A and L-012 A; product events and a 5-dashboard spec; guard Q3 to Q7 (Q7 re-check leaves one vercel case open); integration, `pnpm verify` and the report remain |
+| [2026-11-24-2226-guard-q4.md](2026-11-24-2226-guard-q4.md) | pause-point | Worker file, guard workflow: Q4 A built tests first without the held search-filter rule (path spellings tidied before the env check, a file-tool call over 1,000 strings denied); two reviews, a fix round; seven questions held for the owner |
+| [2026-11-24-2047-guard-q3.md](2026-11-24-2047-guard-q3.md) | pause-point | Worker file, guard workflow: Q3 A built tests first (text typed through `manage_task` and `write_stdin` judged as shell text); two reviews, a fix round; S1, S2, S4, S8 and other items held; the Codex hooks need trusting again |
+| [2026-11-24-2003-guard-q6.md](2026-11-24-2003-guard-q6.md) | pause-point | Worker file, guard workflow: Q6 A built tests first (`run_workflow`, MCP and resource names reach the guard; Playwright's two code tools denied in Antigravity and Claude Code); a fix round; six questions held; the Antigravity probe waits |
+| [2026-11-24-1935-harness-h1b-tool-gaps.md](2026-11-24-1935-harness-h1b-tool-gaps.md) | pause-point | Decisions N3 A, X1 A, X2 A and L-012 A built and checked (workflow `wf_e8595653-e7f`); product events and dashboards in workflow `wf_b02e5819-f42`; guard workflow `wf_cf99b812-1c2` at Q7; decision page D1 and X3 |
+| [2026-11-24-1834-harness-h1b-tool-gaps.md](2026-11-24-1834-harness-h1b-tool-gaps.md) | pause-point | PR 396 fixes done and checked (autocapture off, exception capture pinned off, `before_send` scrub); PostHog project read through MCP; decision page shown; guard workflow `wf_cf99b812-1c2` resumed after a T3 restart |
+| [2026-11-24-1833-guard-q7.md](2026-11-24-1833-guard-q7.md) | pause-point | Worker file, guard workflow, second run of Q7 A (supersedes the 1818 file): gh and vercel reads run, every other call is blocked, tests first; two reviews, a fix round; eleven questions held and live probes P1 to P6 |
+| [2026-11-24-1818-guard-q7.md](2026-11-24-1818-guard-q7.md) | pause-point | Worker file, guard workflow, first run of Q7 A: only started (the before copy made, tests next); superseded by the 1833 file |
 | [2026-11-24-1808-harness-h1b-tool-gaps.md](2026-11-24-1808-harness-h1b-tool-gaps.md) | pause-point | PostHog's wizard PR 396 compared (workflow `wf_543e0c32-5bf`): keep the local change; three fixes to it next (autocapture off, exception capture pinned off, a scrub of search words in `$referrer` and frames); guard workflow `wf_cf99b812-1c2` still running |
 | [2026-11-24-1733-harness-h1b-tool-gaps.md](2026-11-24-1733-harness-h1b-tool-gaps.md) | pause-point | The 1735 file below was written at 17:19. The PostHog change finished with every check green; Q3 to Q7 being built by workflow `wf_cf99b812-1c2`, Q4's filter rule held for the owner |
+| [2026-11-24-1733-guard-q5.md](2026-11-24-1733-guard-q5.md) | pause-point | Worker file, guard workflow: Q5 A built tests first (Grok's matcher gains `Grep` and `monitor`, a `grep` pattern read as text); the review fix at 18:11 documented three older gaps; questions held and a Grok live probe |
 | [2026-11-24-1735-posthog-setup.md](2026-11-24-1735-posthog-setup.md) | pause-point | PostHog: unit, type check, build, comparison and the new browser tests green; one lint error (`set:html`) and four accessibility selectors being fixed; Q3 to Q7 next, with the skeptics' blockers listed. The file name says 17:35; the file was written at 17:19 (L-012) |
 | [2026-11-24-1715-posthog-setup.md](2026-11-24-1715-posthog-setup.md) | pause-point | The PostHog change's code written (`src/utils/analytics.ts`, `analyticsClient.ts`, the new snippet, the markup), its checks next; sections 2 to 12 point to the 1710 file. The file name says 17:15; the clock said 17:12 |
 | [2026-11-24-1710-posthog-setup.md](2026-11-24-1710-posthog-setup.md) | pause-point | The owner's Q3 to Q9 all A; `tmp/` cleaned; the answer on their Claude permission rules; PostHog on a new project with the site's events (new change `posthog-setup`), tests written first; research workflow `wf_893d3672-06d` with the Q3 to Q7 guard designs. The file name says 17:10; the clock said 17:06 |

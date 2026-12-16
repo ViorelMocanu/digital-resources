@@ -8,10 +8,24 @@ overrides:
     # The plugin lists one exact, old Astro as its own dependency, which installed a second, vulnerable copy of Astro
     # and of everything under it. The plugin is one component file; it works with the site's Astro.
     'astro-simpleanalytics-plugin>astro': '$astro'
-    # The file tracer of the Vercel adapter asks for glob 13, and every glob below 14.0.2 (with the minimatch 10 it
-    # brings) has an open advisory. glob 14 brings minimatch 11. A static build never runs the tracer; the override
-    # only keeps the vulnerable versions out of the install. Remove when @vercel/nft asks for glob 14 itself.
-    '@vercel/nft>glob': '^14.0.2'
+    # The file tracer of the Vercel adapter (@vercel/nft > @mapbox/node-pre-gyp) asks for tar 7, and every tar 7 has
+    # open advisories, most fixed only in 8 (December 2026). node-pre-gyp needs tar only for its own install and
+    # package commands, which nothing here runs, and a static build never runs the tracer. The line removes tar from
+    # the install instead of forcing a major the package was not written for. Remove when node-pre-gyp asks for tar 8.
+    '@mapbox/node-pre-gyp>tar': '-'
+    # OpenSpec 1.16.1 pins cross-spawn 7.0.6 exactly, and every cross-spawn below 7.1.1 has advisories (command
+    # injection on Windows, December 2026). 7.1.2 is the fix on the same line. Remove when OpenSpec is upgraded to a
+    # release that asks for 7.1.1 or later itself (2.4.1 does).
+    '@fission-ai/openspec>cross-spawn': '^7.1.2'
+    # svgo 4.1.0 (Astro's optional SVG optimizer, which this site does not turn on) asks for css-select 6 and
+    # css-what 7. Every css-what up to 8.0.0 has advisories, and css-select 6 brings domutils 3 and dom-serializer 2,
+    # which have their own (December 2026). css-select 7 brings the fixed domutils 4 and asks for css-what 8.
+    # Remove both when svgo asks for css-select 7 and css-what 8.1 itself.
+    'svgo>css-select': '^7.0.0'
+    'svgo>css-what': '^8.1.0'
+    # terser is only an optional peer of Vite, kept by the lockfile from an earlier install; the site does not
+    # minify with it. Every terser below 5.51.3 has an advisory. With this line pnpm leaves it out of the install.
+    'terser@<5.51.3': '^5.51.3'
     # rollup arrives only as a peer of a helper under the same tracer, and the lockfile held it at 4.24.0, below the
     # fix for an open advisory (4.59.0). An update inside the range did not move it; this does. The site itself is
     # not built with rollup.
@@ -23,12 +37,13 @@ overrides:
     # micromark-extension-math (under markdownlint) caps katex below the fixed 0.18.2. The linter reads the math
     # syntax and never renders it.
     'micromark-extension-math>katex': '^0.18.2'
-    # Four development tools ask for minimatch 10; the fix is in 11.0.1. Each is named, so the override reaches no
-    # other package. Checked after the change: eslint lints the same 77 files with the same result.
-    'eslint>minimatch': '^11.0.1'
-    '@eslint/config-array>minimatch': '^11.0.1'
-    '@typescript-eslint/typescript-estree>minimatch': '^11.0.1'
-    'markdownlint-cli>minimatch': '^11.0.1'
+    # Four development tools ask for minimatch 10; the first fix was in 11.0.1, and 11.0.12 clears the advisories
+    # published since (December 2026). Each is named, so the override reaches no other package. Checked after the
+    # first change: eslint lints the same 77 files with the same result.
+    'eslint>minimatch': '^11.0.12'
+    '@eslint/config-array>minimatch': '^11.0.12'
+    '@typescript-eslint/typescript-estree>minimatch': '^11.0.12'
+    'markdownlint-cli>minimatch': '^11.0.12'
     # satori (the share-card renderer) pins fflate 0.7.3 exactly, and every fflate 0.7 below 0.7.5 has an open
     # advisory (an endless loop in unzipSync). satori calls only inflateSync, so the site never reached the flaw;
     # the override keeps the audit honest. 0.7.5 is the fix on the same line. Remove when satori asks for it itself.
