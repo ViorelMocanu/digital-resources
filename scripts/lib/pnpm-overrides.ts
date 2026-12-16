@@ -17,27 +17,46 @@ export interface Manifest {
 }
 
 /**
- * Read the `overrides` block of a pnpm-workspace.yaml. It reads the form this repository writes: one quoted
- * selector and one quoted value per line, with comments on lines of their own. Any other line of the block is
- * refused, so an override written another way cannot go unchecked.
+ * Read one top-level block of a pnpm-workspace.yaml in the form this repository writes: one quoted key and one quoted
+ * value per line, with comments on lines of their own. Any other line of the block is refused, so an entry written
+ * another way cannot go unchecked.
  * @param text The file text.
- * @returns The overrides, by selector.
+ * @param block The block's key.
+ * @returns The entries, by key.
  */
-export function readOverrides(text: string): Record<string, string> {
-	const overrides: Record<string, string> = {};
+function readBlock(text: string, block: string): Record<string, string> {
+	const entries: Record<string, string> = {};
 	let inside = false;
 	for (const line of text.split(/\r?\n/)) {
 		if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
 		if (/^\S/.test(line)) {
-			inside = line.startsWith('overrides:');
+			inside = line.startsWith(`${block}:`);
 			continue;
 		}
 		if (!inside) continue;
 		const pair = /^\s+'([^']+)':\s*'([^']+)'\s*$/.exec(line);
-		if (!pair?.[1] || !pair[2]) throw new Error(`cannot read the override line: ${line.trim()}`);
-		overrides[pair[1]] = pair[2];
+		if (!pair?.[1] || !pair[2]) throw new Error(`cannot read the ${block === 'overrides' ? 'override' : block} line: ${line.trim()}`);
+		entries[pair[1]] = pair[2];
 	}
-	return overrides;
+	return entries;
+}
+
+/**
+ * Read the `overrides` block of a pnpm-workspace.yaml ({@link readBlock}).
+ * @param text The file text.
+ * @returns The overrides, by selector.
+ */
+export function readOverrides(text: string): Record<string, string> {
+	return readBlock(text, 'overrides');
+}
+
+/**
+ * Read the `catalog` block of a pnpm-workspace.yaml ({@link readBlock}): the ranges that `catalog:` refers to.
+ * @param text The file text.
+ * @returns The ranges, by package name.
+ */
+export function readCatalog(text: string): Record<string, string> {
+	return readBlock(text, 'catalog');
 }
 
 /**
@@ -142,15 +161,28 @@ function caughtUp(asked: string | undefined, forced: string): boolean {
  * @param overrides The overrides, by selector.
  * @param manifests The installed packages.
  * @param rootRanges The root package's own ranges, for values written `$name`.
+ * @param catalog The catalog's ranges, for values written `catalog:`, which name the overridden package's entry.
  * @returns One line per stale override; empty when every override still has work to do.
  */
-export function staleOverrides(overrides: Record<string, string>, manifests: readonly Manifest[], rootRanges: Record<string, string>): string[] {
+export function staleOverrides(
+	overrides: Record<string, string>,
+	manifests: readonly Manifest[],
+	rootRanges: Record<string, string>,
+	catalog: Record<string, string> = {}
+): string[] {
 	const stale: string[] = [];
 	for (const [selector, value] of Object.entries(overrides)) {
-		const forced = value.startsWith('$') ? rootRanges[value.slice(1)] : value;
-		if (forced === undefined) throw new Error(`${selector}: the root package has no range for ${value.slice(1)}`);
 		const [left = '', second] = selector.split('>');
 		const [first, selected] = splitRange(left);
+		const overridden = second ?? first;
+		let forced: string | undefined = value;
+		if (value.startsWith('$')) {
+			forced = rootRanges[value.slice(1)];
+			if (forced === undefined) throw new Error(`${selector}: the root package has no range for ${value.slice(1)}`);
+		} else if (value === 'catalog:') {
+			forced = catalog[overridden];
+			if (forced === undefined) throw new Error(`${selector}: the catalog has no range for ${overridden}`);
+		}
 
 		if (second === undefined) {
 			const asked = manifests.some((manifest) => (selected === undefined ? declared(manifest, first) !== undefined : overlap(declared(manifest, first), selected)));

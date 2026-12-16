@@ -66,7 +66,7 @@ git clone https://github.com/ViorelMocanu/digital-resources.git
 
 **BONUS:** dacă ești pe <del>Winblows</del> <ins>Windows</ins>, asigură-te că faci pașii următori într-o consolă cu drepturi de Administrator. Fie deschide VSCode sau IDE-ul tău preferat cu consolă atașată cu _`click dreapta > Run as Administrator`_ fie rulează `cmd.exe` sau `powershell.exe` cu drepturi de Admin.
 
-Asigură-te că ai ultima versiune de Node instalată de pe [site-ul oficial Node.js]. Ai nevoie de minim versiunea `24.16`. Poți verifica versiunea instalată cu comanda:
+Asigură-te că ai ultima versiune de Node instalată de pe [site-ul oficial Node.js]. Ai nevoie de minim versiunea `26.15`. Poți verifica versiunea instalată cu comanda:
 
 ```bash
 node -v
@@ -86,7 +86,7 @@ Pentru POSIX / Mac / Linux / \*nix cu librăria `curl` disponibilă:
 curl -fsSL https://get.pnpm.io/install.sh | sh -
 ```
 
-Ai nevoie de minim versiunea de PNPM `10`. Poți verifica versiunea instalată cu comanda:
+Ai nevoie de minim versiunea de PNPM `11`. Poți verifica versiunea instalată cu comanda:
 
 ```bash
 pnpm -v

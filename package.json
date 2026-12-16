@@ -12,10 +12,10 @@
 	},
 	"homepage": "https://resurse.dev",
 	"engines": {
-		"node": "^24.16.0",
+		"node": "^26.15.0",
 		"pnpm": ">=10"
 	},
-	"packageManager": "pnpm@10.34.10",
+	"packageManager": "pnpm@11.29.1",
 	"license": "ISC",
 	"keywords": [
 		"astro",
@@ -61,7 +61,7 @@
 		"@astrojs/sitemap": "^3.7.4",
 		"@astrojs/vercel": "^11.0.22",
 		"@vercel/speed-insights": "^1.0.12",
-		"astro": "^7.4.14",
+		"astro": "catalog:",
 		"astro-embed": "^0.14.0",
 		"astro-simpleanalytics-plugin": "^0.3.17",
 		"astro-social-share": "^2.0.2",

@@ -4,10 +4,25 @@
 # to be noticed and withdrawn. This applies when a version is chosen; a locked install is not affected.
 minimumReleaseAge: 10080
 
+# Hoist every package to the top of node_modules, as npm does, so tools that look for Astro's own dependencies find
+# them. pnpm 11 no longer reads this from .npmrc (OpenSpec change runtime-node26-pnpm11).
+shamefullyHoist: true
+
+# pnpm 11 stops an install when a dependency has an install script this list does not name, and Vercel's install
+# runs scripts. The site builds without any of them (CI installs with --ignore-scripts). The one script in the tree,
+# from @vercel/speed-insights, only reads .env files to print a hint for Next.js projects, so it stays off.
+allowBuilds:
+    '@vercel/speed-insights': false
+
+# One range for a package that more than one place names: package.json and the override below refer to it as
+# `catalog:`, which pnpm 11 prefers to the `$name` form.
+catalog:
+    'astro': '^7.4.14'
+
 overrides:
     # The plugin lists one exact, old Astro as its own dependency, which installed a second, vulnerable copy of Astro
     # and of everything under it. The plugin is one component file; it works with the site's Astro.
-    'astro-simpleanalytics-plugin>astro': '$astro'
+    'astro-simpleanalytics-plugin>astro': 'catalog:'
     # The file tracer of the Vercel adapter (@vercel/nft > @mapbox/node-pre-gyp) asks for tar 7, and every tar 7 has
     # open advisories, most fixed only in 8 (December 2026). node-pre-gyp needs tar only for its own install and
     # package commands, which nothing here runs, and a static build never runs the tracer. The line removes tar from

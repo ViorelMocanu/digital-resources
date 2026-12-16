@@ -1,4 +1,4 @@
-import { type Manifest, installedManifests, readOverrides, staleOverrides } from './pnpm-overrides.ts';
+import { type Manifest, installedManifests, readCatalog, readOverrides, staleOverrides } from './pnpm-overrides.ts';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -62,6 +62,16 @@ describe('staleOverrides', () => {
 		expect(staleOverrides({ 'installer>archiver': '-' }, installed, {})).toEqual(['installer>archiver: no installed package is named installer']);
 	});
 
+	// pnpm 11 deprecates $name in overrides in favour of a catalog (OpenSpec change runtime-node26-pnpm11).
+	it("reads a catalog: value as the catalog's range for the package it overrides", () => {
+		expect(staleOverrides({ 'plugin>framework': 'catalog:' }, installed, {}, { framework: '^7.4.14' })).toEqual([]);
+		expect(staleOverrides({ 'plugin>framework': 'catalog:' }, installed, {}, { framework: '^4.0.0' })).toEqual(['plugin>framework: plugin@0.3.0 already asks for 4.0.0']);
+	});
+
+	it('refuses a catalog: value the catalog has no range for', () => {
+		expect(() => staleOverrides({ 'plugin>framework': 'catalog:' }, installed, {}, {})).toThrow('plugin>framework: the catalog has no range for framework');
+	});
+
 	it("reads a $name value as the root package's own range for that name", () => {
 		expect(staleOverrides({ 'plugin>framework': '$framework' }, installed, { framework: '^7.4.7' })).toEqual([]);
 		expect(staleOverrides({ 'plugin>framework': '$framework' }, installed, { framework: '^4.0.0' })).toEqual(['plugin>framework: plugin@0.3.0 already asks for 4.0.0']);
@@ -85,6 +95,12 @@ describe('readOverrides', () => {
 			'',
 		].join('\n');
 		expect(readOverrides(text)).toEqual({ 'a>b': '^1.0.0', 'c@<2': '^2.0.0' });
+	});
+
+	it('reads the catalog block the same way', () => {
+		const text = ['shamefullyHoist: true', '', 'catalog:', "    'framework': '^7.4.14'", '', 'overrides:', "    'a>b': 'catalog:'", ''].join('\n');
+		expect(readCatalog(text)).toEqual({ framework: '^7.4.14' });
+		expect(readOverrides(text)).toEqual({ 'a>b': 'catalog:' });
 	});
 
 	it('keeps reading after a comment that starts in the first column', () => {
@@ -123,10 +139,11 @@ describe('staleOverrides, selector forms', () => {
 
 describe('this repository', () => {
 	it('has no override that outlived its reason', () => {
-		const overrides = readOverrides(readFileSync(resolve(repoRoot, 'pnpm-workspace.yaml'), 'utf8'));
+		const workspace = readFileSync(resolve(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
+		const overrides = readOverrides(workspace);
 		const root = JSON.parse(readFileSync(resolve(repoRoot, 'package.json'), 'utf8')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
 
 		expect(Object.keys(overrides).length).toBeGreaterThan(0);
-		expect(staleOverrides(overrides, installedManifests(repoRoot), { ...root.devDependencies, ...root.dependencies })).toEqual([]);
+		expect(staleOverrides(overrides, installedManifests(repoRoot), { ...root.devDependencies, ...root.dependencies }, readCatalog(workspace))).toEqual([]);
 	});
 });

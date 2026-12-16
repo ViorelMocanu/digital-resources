@@ -1,5 +1,6 @@
 {
 	"framework": "astro",
+	"installCommand": "npm exec --yes --package=pnpm@11.29.1 -- pnpm install --frozen-lockfile",
 	"cleanUrls": true,
 	"trailingSlash": false,
 	"headers": [
