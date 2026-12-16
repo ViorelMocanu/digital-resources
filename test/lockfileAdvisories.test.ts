@@ -5,19 +5,19 @@
 // path-to-regexp-updated, which hid 6.1.0 (GHSA-9wv6-86v2-598j, high) from pnpm audit --prod in CI. An override in
 // pnpm-workspace.yaml removes 6.1.0; this test keeps it from coming back unnoticed.
 import { describe, expect, it } from 'vitest';
+import { lockedPackages } from '../scripts/lib/pnpm-overrides.ts';
 import { readFileSync } from 'node:fs';
 import semver from 'semver';
 
-const lockfile = readFileSync('pnpm-lock.yaml', 'utf8');
+const locked = [...lockedPackages(readFileSync('pnpm-lock.yaml', 'utf8'))];
 
 /**
  * Every version of a package that the lockfile holds.
  * @param name The package name.
- * @returns The versions, without duplicates.
+ * @returns The versions.
  */
 function lockedVersions(name: string): string[] {
-	const key = new RegExp(`^ {2}'?${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}@(\\d+\\.\\d+\\.\\d+)'?:`, 'gm');
-	return [...new Set([...lockfile.matchAll(key)].map((match) => match[1] ?? ''))];
+	return locked.filter((key) => key.startsWith(`${name}@`)).map((key) => key.slice(name.length + 1));
 }
 
 describe('advisories that pnpm audit cannot see', () => {

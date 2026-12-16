@@ -1420,6 +1420,30 @@ describe('block message (D5)', () => {
 // ─── Code tools (owner decision Q6 A) ────────────────────────────────────────
 
 /**
+ * Read a hook payload as the host sends it and judge the call, on Windows with no environment. A payload the hook
+ * cannot read fails the test instead of allowing the call.
+ * @param host The host the launcher names.
+ * @param payload The payload.
+ * @param deps The guard's dependencies.
+ * @param options Where the payload's folders exist (the fake checkout unless given), and the clock.
+ * @param options.exists Whether a path exists.
+ * @param options.now The clock: 2026-11-24 20:00 unless given.
+ * @returns The decision.
+ */
+function judgePayload(
+	host: Parameters<typeof readHookCall>[0]['hint'],
+	payload: unknown,
+	deps: GuardDeps,
+	options: { exists?: (path: string) => boolean; now?: () => Date } = {}
+): Decision {
+	const exists = options.exists ?? ((path: string): boolean => KINDS.has(win32.resolve(path).toLowerCase()));
+	const read = readHookCall({ hint: host, stdin: JSON.stringify(payload), env: {}, platform: 'win32', exists });
+	if (!read.ok) throw new Error(`the payload was not read: ${read.reason}`);
+	const now = options.now ?? ((): Date => new Date(2026, 10, 24, 20, 0, 0));
+	return judgeCall({ host: read.host, env: {}, platform: 'win32', call: read.call, cwd: read.cwd, root: read.root, now }, deps);
+}
+
+/**
  * Judge an Antigravity tool call as its hook sends it, `toolCall` with the tool's `name` and `args` (Antigravity hooks
  * page, read 2026-11-14), outside any checkout. A throw in the guard fails the test instead of allowing the call.
  * @param name The tool's name as the host sends it.
@@ -1428,9 +1452,7 @@ describe('block message (D5)', () => {
  */
 function antigravityCall(name: string, args: unknown): Decision {
 	const payload = { conversationId: 'c', workspacePaths: [ROOT], stepIdx: 1, toolCall: { name, args } };
-	const read = readHookCall({ hint: 'antigravity', stdin: JSON.stringify(payload), env: {}, platform: 'win32', exists: () => false });
-	if (!read.ok) throw new Error(`the payload was not read: ${read.reason}`);
-	return judgeCall({ host: read.host, env: {}, platform: 'win32', call: read.call, cwd: read.cwd, root: read.root, now: () => new Date(2026, 10, 24, 20, 0, 0) }, fakeDeps());
+	return judgePayload('antigravity', payload, fakeDeps(), { exists: () => false });
 }
 
 /**
@@ -2052,11 +2074,7 @@ function typedCall(host: TypingHost, args: Record<string, unknown>, cwd: string 
 		host === 'antigravity'
 			? { conversationId: 'c', workspacePaths: [cwd], stepIdx: 1, toolCall: { name: 'manage_task', args } }
 			: { session_id: 's', turn_id: 't', cwd, hook_event_name: 'PreToolUse', tool_name: 'write_stdin', tool_input: args };
-	const exists = (path: string): boolean => KINDS.has(win32.resolve(path).toLowerCase());
-	const read = readHookCall({ hint: host, stdin: JSON.stringify(payload), env: {}, platform: 'win32', exists });
-	if (!read.ok) throw new Error(`the payload was not read: ${read.reason}`);
-	const context = { host: read.host, env: {}, platform: 'win32' as const, call: read.call, cwd: read.cwd, root: read.root, now: () => new Date(2026, 10, 24, 20, 0, 0) };
-	return judgeCall(context, fakeDeps({ gitPolicy }));
+	return judgePayload(host, payload, fakeDeps({ gitPolicy }));
 }
 
 /**
@@ -2393,11 +2411,8 @@ describe('lock gate (D17)', () => {
 	// judges it against the checkout the payload names.
 	it('blocks a pnpm install typed into a running shell while another process holds this checkout (owner decision Q3 A, 2026-11-24)', () => {
 		const payload = { session_id: 's', cwd: ROOT, hook_event_name: 'PreToolUse', tool_name: 'write_stdin', tool_input: { session_id: 7, chars: 'pnpm install\r' } };
-		const read = readHookCall({ hint: 'codex', stdin: JSON.stringify(payload), env: {}, platform: 'win32', exists: (path) => KINDS.has(win32.resolve(path).toLowerCase()) });
-		if (!read.ok) throw new Error(`the payload was not read: ${read.reason}`);
 		const scope = heldScope();
-		const decision = judgeCall({ host: read.host, env: {}, platform: 'win32', call: read.call, cwd: read.cwd, root: read.root, now: scope.now }, scope.deps);
-		expect(firstLine(decision)).toMatch(/^resurse guard blocked: pnpm install\b/);
+		expect(firstLine(judgePayload('codex', payload, scope.deps, { now: scope.now }))).toMatch(/^resurse guard blocked: pnpm install\b/);
 	});
 
 	it.each([

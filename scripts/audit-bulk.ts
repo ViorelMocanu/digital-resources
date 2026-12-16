@@ -18,7 +18,7 @@
 import { satisfies, sort, valid, validRange } from 'semver';
 
 /** The registry's bulk advisory endpoint: names and versions in, the advisories that touch them out. */
-export const BULK_ENDPOINT = 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk';
+const BULK_ENDPOINT = 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk';
 
 /** How many package names go into one request. */
 const BATCH_SIZE = 100;
@@ -194,7 +194,7 @@ if (import.meta.main) {
 	let input = '';
 	for await (const chunk of process.stdin) input += String(chunk);
 	try {
-		const result = await run(input, (body) => postBulk(body));
+		const result = await run(input, postBulk);
 		for (const line of result.lines) console.log(line);
 		process.exitCode = result.exitCode;
 	} catch (error) {

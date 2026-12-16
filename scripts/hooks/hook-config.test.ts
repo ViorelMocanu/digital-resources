@@ -30,13 +30,28 @@ function handlers(node: unknown): Handler[] {
 	return Object.values(record).flatMap(handlers);
 }
 
+/** What a launcher run gives back: its exit code and its standard output. */
+interface LauncherRun {
+	status: number | null;
+	stdout: string;
+}
+
+/**
+ * Read a committed JSON file.
+ * @param path The path from the repository root.
+ * @returns Its content, in the shape the caller names.
+ */
+function readJson<T>(path: string): T {
+	return JSON.parse(readFileSync(join(repoRoot, path), 'utf-8')) as T;
+}
+
 /**
  * Read a committed hook file.
  * @param path The path from the repository root.
  * @returns Its handlers.
  */
 function read(path: string): Handler[] {
-	return handlers(JSON.parse(readFileSync(join(repoRoot, path), 'utf-8')));
+	return handlers(readJson(path));
 }
 
 /** The `node -e` launcher's code, and the script and arguments it is given. */
@@ -100,7 +115,7 @@ interface GrokGroup {
  * @returns The groups.
  */
 function grokGroups(): GrokGroup[] {
-	const file = JSON.parse(readFileSync(join(repoRoot, '.grok', 'hooks', 'guards.json'), 'utf-8')) as { hooks?: { PreToolUse?: GrokGroup[] } };
+	const file = readJson<{ hooks?: { PreToolUse?: GrokGroup[] } }>('.grok/hooks/guards.json');
 	const groups = file.hooks?.PreToolUse ?? [];
 	if (groups.length === 0) throw new Error('.grok/hooks/guards.json has no PreToolUse group');
 	return groups;
@@ -143,40 +158,64 @@ describe('the guard launchers, run as the tools run them', () => {
 	 * @param payload The payload.
 	 * @returns The exit code and stdout.
 	 */
-	function run(command: string, payload: unknown): { status: number | null; stdout: string } {
+	function run(command: string, payload: unknown): LauncherRun {
 		const result = spawnSync(command, { shell, cwd: repoRoot, input: JSON.stringify(payload), encoding: 'utf-8', timeout: 20_000 });
 		return { status: result.status, stdout: result.stdout };
 	}
 
 	const guardOf = (path: string): string => read(path).find((handler) => handler.command.includes("'guard.ts'"))?.command ?? '';
 
-	it('Codex: a git write is denied with exit 0 and the permission decision, a read passes silently', () => {
-		const base = {
-			session_id: 's',
-			turn_id: 't',
-			tool_use_id: 'u',
-			cwd: repoRoot,
-			model: 'm',
-			permission_mode: 'default',
-			transcript_path: null,
-			hook_event_name: 'PreToolUse',
-			tool_name: 'Bash',
-		};
-		const denied = run(guardOf('.codex/hooks.json'), { ...base, tool_input: { command: 'git push' } });
-		expect(denied.status).toBe(0);
-		const output = JSON.parse(denied.stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
+	/**
+	 * A Codex PreToolUse payload. Whether Codex runs a hook for `write_stdin`, and under which name and keys, is
+	 * unverified until the owner's probe (owner decision Q3 A, 2026-11-24).
+	 * @param tool The tool's name.
+	 * @param input The tool's input.
+	 * @returns The payload.
+	 */
+	const codex = (tool: string, input: Record<string, unknown>): unknown => ({
+		session_id: 's',
+		turn_id: 't',
+		tool_use_id: 'u',
+		cwd: repoRoot,
+		model: 'm',
+		permission_mode: 'default',
+		transcript_path: null,
+		hook_event_name: 'PreToolUse',
+		tool_name: tool,
+		tool_input: input,
+	});
+
+	/**
+	 * Check that a Codex launcher denied a call: exit 0 and the permission decision, with the reason the guard gave.
+	 * @param result The launcher's run.
+	 * @param reason Text the reason must hold.
+	 */
+	function expectCodexDeny(result: LauncherRun, reason: string): void {
+		expect(result.status).toBe(0);
+		const output = JSON.parse(result.stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
 		expect(output.hookSpecificOutput.permissionDecision).toBe('deny');
-		expect(output.hookSpecificOutput.permissionDecisionReason).toContain('resurse guard blocked: git push');
-		expect(run(guardOf('.codex/hooks.json'), { ...base, tool_input: { command: 'git status' } })).toEqual({ status: 0, stdout: '' });
+		expect(output.hookSpecificOutput.permissionDecisionReason).toContain(reason);
+	}
+
+	/**
+	 * Check that an Antigravity launcher denied a call: exit 0 and the decision JSON.
+	 * @param result The launcher's run.
+	 */
+	function expectAntigravityDeny(result: LauncherRun): void {
+		expect(result.status).toBe(0);
+		expect(JSON.parse(result.stdout)).toMatchObject({ decision: 'deny' });
+	}
+
+	it('Codex: a git write is denied with exit 0 and the permission decision, a read passes silently', () => {
+		expectCodexDeny(run(guardOf('.codex/hooks.json'), codex('Bash', { command: 'git push' })), 'resurse guard blocked: git push');
+		expect(run(guardOf('.codex/hooks.json'), codex('Bash', { command: 'git status' }))).toEqual({ status: 0, stdout: '' });
 	});
 
 	// The documented shape: `toolCall` with the tool's `name` and `args` (Antigravity hooks page, read 2026-11-14).
 	const antigravity = (name: string, args: Record<string, unknown>): unknown => ({ conversationId: 'c', workspacePaths: [repoRoot], stepIdx: 1, toolCall: { name, args } });
 
 	it('Antigravity: a git write is denied with the decision JSON', () => {
-		const denied = run(guardOf('.agents/hooks.json'), antigravity('run_command', { CommandLine: 'git push', Cwd: repoRoot }));
-		expect(denied.status).toBe(0);
-		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+		expectAntigravityDeny(run(guardOf('.agents/hooks.json'), antigravity('run_command', { CommandLine: 'git push', Cwd: repoRoot })));
 	});
 
 	// The guard judges every tool that is not a shell by its arguments, whatever its name; the names here are the
@@ -195,75 +234,30 @@ describe('the guard launchers, run as the tools run them', () => {
 		['view_file', { AbsolutePath: `${join(repoRoot, 'tmp')}\\file:#\\..\\.env.probe` }],
 		['grep_search', { SearchPath: join(repoRoot, 'tmp'), Query: 'PROBE', Includes: ['.en\\v.probe'] }],
 	])('Antigravity: a %s call that names an env file is denied with the decision JSON', (name, args) => {
-		const denied = run(guardOf('.agents/hooks.json'), antigravity(name, args));
-		expect(denied.status).toBe(0);
-		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+		expectAntigravityDeny(run(guardOf('.agents/hooks.json'), antigravity(name, args)));
 	});
 
 	// Owner decision Q7 A (2026-11-24): gh and vercel reads run, every other call is the owner's. Each allow sits next to
 	// a deny of the same tool, because a crashed guard also exits 0 with no output.
 	it('Codex: a gh write is denied with the permission decision, a gh read passes silently (owner decision Q7 A, 2026-11-24)', () => {
-		const base = {
-			session_id: 's',
-			turn_id: 't',
-			tool_use_id: 'u',
-			cwd: repoRoot,
-			model: 'm',
-			permission_mode: 'default',
-			transcript_path: null,
-			hook_event_name: 'PreToolUse',
-			tool_name: 'Bash',
-		};
-		const denied = run(guardOf('.codex/hooks.json'), { ...base, tool_input: { command: 'gh pr merge 12 --admin' } });
-		expect(denied.status).toBe(0);
-		const output = JSON.parse(denied.stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
-		expect(output.hookSpecificOutput.permissionDecision).toBe('deny');
-		expect(output.hookSpecificOutput.permissionDecisionReason).toContain('resurse guard blocked: gh pr merge');
-		expect(run(guardOf('.codex/hooks.json'), { ...base, tool_input: { command: 'gh pr view 12' } })).toEqual({ status: 0, stdout: '' });
+		expectCodexDeny(run(guardOf('.codex/hooks.json'), codex('Bash', { command: 'gh pr merge 12 --admin' })), 'resurse guard blocked: gh pr merge');
+		expect(run(guardOf('.codex/hooks.json'), codex('Bash', { command: 'gh pr view 12' }))).toEqual({ status: 0, stdout: '' });
 	});
 
 	it('Antigravity: a vercel deploy is denied with the decision JSON, a vercel read passes silently (owner decision Q7 A, 2026-11-24)', () => {
-		const denied = run(guardOf('.agents/hooks.json'), antigravity('run_command', { CommandLine: 'vercel --prod', Cwd: repoRoot }));
-		expect(denied.status).toBe(0);
-		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+		expectAntigravityDeny(run(guardOf('.agents/hooks.json'), antigravity('run_command', { CommandLine: 'vercel --prod', Cwd: repoRoot })));
 		expect(run(guardOf('.agents/hooks.json'), antigravity('run_command', { CommandLine: 'vercel ls', Cwd: repoRoot }))).toEqual({ status: 0, stdout: '' });
 	});
 
 	// Owner decision Q3 A (2026-11-24): text an agent types into a running shell is judged as a command line. Each allow
 	// sits next to a deny of the same tool, because a crashed guard also exits 0 with no output.
 	it('Antigravity: text typed with manage_task is judged as a command line, so a git write is denied and listing the tasks runs (owner decision Q3 A, 2026-11-24)', () => {
-		const denied = run(guardOf('.agents/hooks.json'), antigravity('manage_task', { Action: 'send_input', TaskId: 't1', Input: 'git push\n' }));
-		expect(denied.status).toBe(0);
-		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+		expectAntigravityDeny(run(guardOf('.agents/hooks.json'), antigravity('manage_task', { Action: 'send_input', TaskId: 't1', Input: 'git push\n' })));
 		expect(run(guardOf('.agents/hooks.json'), antigravity('manage_task', { Action: 'list' }))).toEqual({ status: 0, stdout: '' });
 	});
 
-	/**
-	 * A Codex PreToolUse payload, in the shape of the Codex tests above. Whether Codex runs a hook for `write_stdin`, and
-	 * under which name and keys, is unverified until the owner's probe (owner decision Q3 A, 2026-11-24).
-	 * @param tool The tool's name.
-	 * @param input The tool's input.
-	 * @returns The payload.
-	 */
-	const codex = (tool: string, input: Record<string, unknown>): unknown => ({
-		session_id: 's',
-		turn_id: 't',
-		tool_use_id: 'u',
-		cwd: repoRoot,
-		model: 'm',
-		permission_mode: 'default',
-		transcript_path: null,
-		hook_event_name: 'PreToolUse',
-		tool_name: tool,
-		tool_input: input,
-	});
-
 	it('Codex: text typed with write_stdin is judged as a command line, so a git write is denied and an empty poll runs (owner decision Q3 A, 2026-11-24)', () => {
-		const denied = run(guardOf('.codex/hooks.json'), codex('write_stdin', { session_id: 7, chars: 'git push\n' }));
-		expect(denied.status).toBe(0);
-		const output = JSON.parse(denied.stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
-		expect(output.hookSpecificOutput.permissionDecision).toBe('deny');
-		expect(output.hookSpecificOutput.permissionDecisionReason).toContain('resurse guard blocked: git push');
+		expectCodexDeny(run(guardOf('.codex/hooks.json'), codex('write_stdin', { session_id: 7, chars: 'git push\n' })), 'resurse guard blocked: git push');
 		expect(run(guardOf('.codex/hooks.json'), codex('write_stdin', { session_id: 7, chars: '' }))).toEqual({ status: 0, stdout: '' });
 	});
 
@@ -280,9 +274,7 @@ describe('the guard launchers, run as the tools run them', () => {
 		['call_mcp_tool', { ServerName: 'playwright', ToolName: 'browser_run_code_unsafe', Arguments: { code: 'async (page) => 1' } }],
 		['mcp_tool', { ServerName: 'playwright', ToolName: 'browser_evaluate', Arguments: '{"function":"() => document.title"}' }],
 	])('Antigravity: a %s call that runs code is denied with the decision JSON (owner decision Q6 A, 2026-11-24)', (name, args) => {
-		const denied = run(guardOf('.agents/hooks.json'), antigravity(name, args));
-		expect(denied.status).toBe(0);
-		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+		expectAntigravityDeny(run(guardOf('.agents/hooks.json'), antigravity(name, args)));
 	});
 
 	// The reviews of the Q6 A build (2026-11-24), bypass-R1: arguments before the tool's name, with 1,000 strings in them,
@@ -294,9 +286,7 @@ describe('the guard launchers, run as the tools run them', () => {
 			antigravity('call_mcp_tool', call),
 			{ conversationId: 'c', workspacePaths: [repoRoot], stepIdx: 1, toolCall: { name: 'call_mcp_tool', args: JSON.stringify(call) } },
 		]) {
-			const denied = run(guardOf('.agents/hooks.json'), payload);
-			expect(denied.status).toBe(0);
-			expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+			expectAntigravityDeny(run(guardOf('.agents/hooks.json'), payload));
 		}
 	});
 
@@ -304,9 +294,7 @@ describe('the guard launchers, run as the tools run them', () => {
 		['call_mcp_tool', { ServerName: 'filesystem', ToolName: 'read_text_file', Arguments: { path: join(repoRoot, 'tmp', '.env.probe') } }],
 		['mcp_tool', { ServerName: 'filesystem', ToolName: 'read_text_file', Arguments: '{"path":".env.probe"}' }],
 	])('Antigravity: a %s call whose arguments name an env file is denied with the decision JSON (owner decision Q6 A, 2026-11-24)', (name, args) => {
-		const denied = run(guardOf('.agents/hooks.json'), antigravity(name, args));
-		expect(denied.status).toBe(0);
-		expect(JSON.parse(denied.stdout)).toMatchObject({ decision: 'deny' });
+		expectAntigravityDeny(run(guardOf('.agents/hooks.json'), antigravity(name, args)));
 	});
 
 	it.each([
@@ -358,7 +346,7 @@ describe('the guard launchers, run as the tools run them', () => {
 	 * @param toolInput The tool input.
 	 * @returns One run per selected guard handler; none when the matcher leaves the tool unguarded.
 	 */
-	function grokGuard(toolName: string, toolInput: Record<string, unknown>): { status: number | null; stdout: string }[] {
+	function grokGuard(toolName: string, toolInput: Record<string, unknown>): LauncherRun[] {
 		const isGuard = (handler: Handler): boolean => /\/scripts\/hooks\/guard\.ts" grok$/.test(handler.command);
 		const groups = grokGroups();
 		if (!groups.some((group) => group.hooks.some(isGuard))) throw new Error('.grok/hooks/guards.json runs no guard');
@@ -459,7 +447,7 @@ const UNGUARDED_TOOLS = [
 ];
 
 describe('the Antigravity matcher', () => {
-	const file = JSON.parse(readFileSync(join(repoRoot, '.agents', 'hooks.json'), 'utf-8')) as { 'resurse-guards': { PreToolUse: { matcher: string }[] } };
+	const file = readJson<{ 'resurse-guards': { PreToolUse: { matcher: string }[] } }>('.agents/hooks.json');
 	const matcher = file['resurse-guards'].PreToolUse[0]?.matcher ?? '';
 	const matches = (name: string): boolean[] => [new RegExp(`^(?:${matcher})$`).test(name), new RegExp(matcher).test(name)];
 
@@ -489,7 +477,7 @@ describe('the Antigravity matcher', () => {
 // Q3); they carry no command and stay out. The matcher is anchored, so a name that only contains a guarded one stays
 // out too.
 describe('the Codex matcher', () => {
-	const file = JSON.parse(readFileSync(join(repoRoot, '.codex', 'hooks.json'), 'utf-8')) as { hooks: { PreToolUse: { matcher: string }[] } };
+	const file = readJson<{ hooks: { PreToolUse: { matcher: string }[] } }>('.codex/hooks.json');
 	const matcher = new RegExp(file.hooks.PreToolUse[0]?.matcher ?? '$^');
 
 	it.each(['Bash', 'apply_patch', 'Edit', 'Write', 'write_stdin'])('sends %s to the guard', (name) => {
@@ -506,7 +494,7 @@ describe('the Codex matcher', () => {
 // Code skips any mcp__ rule with parentheses in a settings file (code.claude.com/docs/en/permissions, read 2026-11-24).
 // A glob rule for the same tools under any server is held for the owner: its matching is unverified.
 describe('the Claude Code deny rules', () => {
-	const settings = JSON.parse(readFileSync(join(repoRoot, '.claude', 'settings.json'), 'utf-8')) as { permissions?: { deny?: string[] } };
+	const settings = readJson<{ permissions?: { deny?: string[] } }>('.claude/settings.json');
 	const deny = settings.permissions?.deny ?? [];
 
 	it("deny Playwright's two code tools by their full names (owner decision Q6 A, 2026-11-24)", () => {

@@ -62,13 +62,22 @@ function realFolders(dir: string): string[] {
 }
 
 /**
+ * The packages a lockfile installs, read from its `packages:` block.
+ * @param lockfile The text of `pnpm-lock.yaml`.
+ * @returns Each package as `name@version`.
+ */
+export function lockedPackages(lockfile: string): Set<string> {
+	const packagesBlock = /^packages:\n([\s\S]*?)\n\S/m.exec(lockfile.replaceAll('\r\n', '\n'))?.[1] ?? '';
+	return new Set([...packagesBlock.matchAll(/^ {2}'?((?:@[^/@'\s]+\/)?[^@'\s]+@[^':\s]+)'?:$/gm)].map((match) => match[1] ?? ''));
+}
+
+/**
  * Read the manifest of every package the lockfile installs.
  * @param root The repository root, with `pnpm-lock.yaml` and `node_modules/`.
  * @returns The manifests. A package of the lockfile that is not on disk (another platform's binary) is left out.
  */
 export function installedManifests(root: string): Manifest[] {
-	const packagesBlock = /^packages:\n([\s\S]*?)\n\S/m.exec(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8').replaceAll('\r\n', '\n'))?.[1] ?? '';
-	const locked = new Set([...packagesBlock.matchAll(/^ {2}'?((?:@[^/@'\s]+\/)?[^@'\s]+@[^':\s]+)'?:$/gm)].map((match) => match[1]));
+	const locked = lockedPackages(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'));
 
 	// Each folder of the store holds one package as a real folder, beside links to what it depends on. The store
 	// can also hold packages of earlier installs, so only what the lockfile names is kept.

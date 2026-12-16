@@ -260,7 +260,8 @@ function onClick(event: MouseEvent): void {
 		});
 		return;
 	}
-	track('outbound:link_click', { ...page, ...outbound, link_area: link.closest('header') ? 'header' : link.closest('footer') ? 'footer' : 'content' });
+	// A help-list link returned above, so the place is the header, the footer or the content.
+	track('outbound:link_click', { ...page, ...outbound, link_area: linkPlace(link) });
 }
 
 /**

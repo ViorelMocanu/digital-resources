@@ -798,36 +798,12 @@ const UNCAPPED_TOOL = /mcp|resource/i;
 const MAX_TOOL_DEPTH = 8;
 
 /**
- * Collect the string values of a tool input, depth-first, up to {@link MAX_TOOL_DEPTH} and a count, past which nothing
- * is collected.
- * @param value The value.
- * @param out The strings found so far.
- * @param depth The nesting depth; a string read as JSON counts one level more.
- * @param content Whether the value sits under a content name.
- * @param filter Whether the value sits under a filter name ({@link FILTER_KEYS}).
- * @param text The names whose plain string value is text: {@link TEXT_KEYS}, or the tool's set in {@link TOOL_TEXT_KEYS}.
- * @param json Whether a string that is not text and holds a JSON object is read as that object (an MCP call).
- * @param limit How many strings to collect at most.
- */
-function collectStrings(value: unknown, out: ToolString[], depth: number, content: boolean, filter: boolean, text: ReadonlySet<string>, json: boolean, limit: number): void {
-	if (out.length >= limit || depth > MAX_TOOL_DEPTH) return;
-	if (typeof value === 'string') {
-		const parsed = json && !content ? jsonObject(value) : null;
-		if (parsed === null) out.push({ value, content, filter });
-		else collectStrings(parsed, out, depth + 1, content, filter, text, json, limit);
-	} else if (Array.isArray(value)) for (const item of value) collectStrings(item, out, depth + 1, content, filter, text, json, limit);
-	else if (typeof value === 'object' && value !== null) {
-		for (const [key, item] of Object.entries(value)) {
-			const name = key.toLowerCase().replace(/[_-]/g, '');
-			const isContent = content || CONTENT_KEYS.has(name) || (typeof item === 'string' && text.has(name));
-			collectStrings(item, out, depth + 1, isContent, filter || FILTER_KEYS.has(name), text, json, limit);
-		}
-	}
-}
-
-/**
- * The string values of a tool's input, with the text names of that tool. For an MCP call ({@link MCP_NAME}), a JSON
- * string of arguments is read by its keys: `{"path":".env.local"}` names a file, `{"query":".env.local"}` is text.
+ * The string values of a tool's input, depth-first, with the text names of that tool, up to {@link MAX_TOOL_DEPTH}
+ * levels (a string read as JSON counts one level more) and a count, past which nothing is collected. A value under a
+ * content name, or a plain string under one of the tool's text names ({@link TEXT_KEYS}, or its set in
+ * {@link TOOL_TEXT_KEYS}), is marked as content; one under a filter name ({@link FILTER_KEYS}) as a filter. For an MCP
+ * call ({@link MCP_NAME}), a JSON string of arguments is read by its keys: `{"path":".env.local"}` names a file,
+ * `{"query":".env.local"}` is text.
  * @param input The tool's input.
  * @param toolName The tool's name.
  * @param limit How many strings to read at most: one more than {@link MAX_TOOL_STRINGS} for the env rule, which then
@@ -835,9 +811,25 @@ function collectStrings(value: unknown, out: ToolString[], depth: number, conten
  *   before the name cannot hide it (the reviews of the Q6 A build, 2026-11-24).
  * @returns The strings, in order.
  */
-function toolStrings(input: Record<string, unknown>, toolName: string, limit = MAX_TOOL_STRINGS): ToolString[] {
+function toolStrings(input: Record<string, unknown>, toolName: string, limit: number): ToolString[] {
+	const text = TOOL_TEXT_KEYS.get(toolName.toLowerCase()) ?? TEXT_KEYS;
+	const json = MCP_NAME.test(toolName);
 	const strings: ToolString[] = [];
-	collectStrings(input, strings, 0, false, false, TOOL_TEXT_KEYS.get(toolName.toLowerCase()) ?? TEXT_KEYS, MCP_NAME.test(toolName), limit);
+	const walk = (value: unknown, depth: number, content: boolean, filter: boolean): void => {
+		if (strings.length >= limit || depth > MAX_TOOL_DEPTH) return;
+		if (typeof value === 'string') {
+			const parsed = json && !content ? jsonObject(value) : null;
+			if (parsed === null) strings.push({ value, content, filter });
+			else walk(parsed, depth + 1, content, filter);
+		} else if (Array.isArray(value)) for (const item of value) walk(item, depth + 1, content, filter);
+		else if (typeof value === 'object' && value !== null) {
+			for (const [key, item] of Object.entries(value)) {
+				const name = key.toLowerCase().replace(/[_-]/g, '');
+				walk(item, depth + 1, content || CONTENT_KEYS.has(name) || (typeof item === 'string' && text.has(name)), filter || FILTER_KEYS.has(name));
+			}
+		}
+	};
+	walk(input, 0, false, false);
 	return strings;
 }
 
@@ -1886,9 +1878,25 @@ function rawWords(text: string, budget: RawBudget): string | null {
 	return /[$`]|%[A-Za-z_][^%\s]*%|![A-Za-z_][^!\s]*!/.test(text.slice(0, end)) ? null : plain;
 }
 
+/**
+ * A service tool's listed command paths that read, as raw text after its name, built from the same table the parsed
+ * rule reads, so the two judgements cannot drift apart.
+ * @param cli The tool.
+ * @returns The pattern; it also matches the separating spaces and quotes before the path.
+ */
+function rawReadPaths(cli: ServiceCli): RegExp {
+	const paths = [...cli.reads].map(([command, subcommands]) => (subcommands === null ? command : `${command}\\s+(?:${[...subcommands].join('|')})`));
+	return new RegExp(`^[\\s'"]+(?:${paths.join('|')})(?![\\w-])`);
+}
+
 /** gh's listed command paths that read, in raw text after a `gh` word. */
-const GH_RAW_READ_PATHS =
-	/^[\s'"]+(?:pr\s+(?:view|list|ls|diff|checks|status)|issue\s+(?:view|list|ls)|run\s+(?:view|list|ls|watch)|repo\s+view|release\s+(?:view|list|ls)|help|version)(?![\w-])/;
+const GH_RAW_READ_PATHS = rawReadPaths(GH);
+
+/** vercel's listed command paths that read, in raw text after a `vercel` word. */
+const VERCEL_RAW_READ_PATHS = rawReadPaths(VERCEL);
+
+/** A lookahead that refuses a match followed only by `--help` or `--version`, which print and stop. */
+const RAW_META_ONLY = `(?![\\s'"]+(?:${[...SERVICE_META].join('|')})\\s*(?:$|[\\n;|&]))`;
 
 /**
  * Whether the raw text after a `gh` word is one of its reads: a listed command path, or a `gh api` call whose words
@@ -1914,7 +1922,7 @@ function rawGhReads(rest: string, budget: RawBudget): boolean {
  * @returns True for a read.
  */
 function rawVercelReads(rest: string, budget: RawBudget): boolean {
-	const read = /^[\s'"]+(?:ls|list|inspect|logs|whoami|help|env\s+(?:ls|list))(?![\w-])/.exec(rest);
+	const read = VERCEL_RAW_READ_PATHS.exec(rest);
 	const words = read === null ? null : rawWords(rest.slice(read[0].length), budget);
 	return words !== null && !/(?:^|\s)(?:--(?:yes|confirm)\b|-[A-Za-z]*[yc])/.test(words);
 }
@@ -1939,11 +1947,11 @@ const SUSPICIOUS: readonly { rule: string; kind: 'git' | 'openspec' | 'service';
 			/\b(?:checkout|restore)\b[^\n;|&]*?(?:\s(?:\.{1,2}[\\/]?|:[/(!^]\S*)(?=$|[\s"'`;|&)])|\s-[A-Za-z]*f\b|\s--force\b|--pathspec-from-file|[*?]|[\\/](?=$|[\s"'`;|&)]))/i,
 	},
 	{ rule: 'openspec update, init, feedback or install', kind: 'openspec', pattern: /\bopenspec\b[\s\S]*?\b(?:update|init|feedback|install)\b/i },
-	{ rule: 'gh write', kind: 'service', pattern: /(?<![\w.@$-])gh(?:\.exe)?\.*(?![\w./\\-])(?![\s'"]+--(?:help|version)\s*(?:$|[\n;|&]))/i, reads: rawGhReads },
+	{ rule: 'gh write', kind: 'service', pattern: new RegExp(String.raw`(?<![\w.@$-])gh(?:\.exe)?\.*(?![\w./\\-])${RAW_META_ONLY}`, 'i'), reads: rawGhReads },
 	{
 		rule: 'vercel write',
 		kind: 'service',
-		pattern: /(?<![\w.@$-])(?<!@[\w.-]*\/)(?:vercel|vc)(?:\.(?:cmd|exe|ps1))?\.*(?![\w./\\-])(?![\s'"]+--(?:help|version)\s*(?:$|[\n;|&]))/i,
+		pattern: new RegExp(String.raw`(?<![\w.@$-])(?<!@[\w.-]*\/)(?:vercel|vc)(?:\.(?:cmd|exe|ps1))?\.*(?![\w./\\-])${RAW_META_ONLY}`, 'i'),
 		reads: rawVercelReads,
 	},
 ];
@@ -2508,6 +2516,9 @@ const TYPED_KEY = /\x1b(?:\[[0-?]*[ -/]*[@-~]|O[@-~]|[\x08\x7f])?|[\s\S]/gu;
  */
 const KEY_RECORD = /\x1b\[[0-?]*[ -/]*_/;
 
+/** Why a call whose typed text holds a {@link KEY_RECORD} is refused. */
+const KEY_RECORD_REASON = 'it holds a win32-input-mode key record, which the terminal reads as a key the guard does not decode';
+
 /** A control character that is not Backspace, Tab, a line feed, a carriage return or DEL. */
 const CONTROL_CHAR = /^[\x00-\x07\x0b\x0c\x0e-\x1f]$/;
 
@@ -2834,8 +2845,7 @@ function checkTypedCall(call: ToolCall, scope: GuardScope): Block | null {
 	const strings = toolStrings(call.input, call.toolName, MAX_TYPED_STRINGS + 1);
 	if (strings.length > MAX_TYPED_STRINGS) return unreadableTyped(call.toolName, `it carries more than ${String(MAX_TYPED_STRINGS)} strings`);
 	const values = [...new Set(strings.map((string) => string.value))];
-	if (values.some((value) => KEY_RECORD.test(value)))
-		return unreadableTyped(call.toolName, 'it holds a win32-input-mode key record, which the terminal reads as a key the guard does not decode');
+	if (values.some((value) => KEY_RECORD.test(value))) return unreadableTyped(call.toolName, KEY_RECORD_REASON);
 	const budget: TypedBudget = { readings: 0, chars: 0 };
 	const judged: [string, TypedReadings][] = [];
 	for (const value of values) {
@@ -2905,21 +2915,13 @@ export function blockMessage(block: Block, root: string | null, platform: NodeJS
  */
 export function judgeCall(context: HookContext, deps: GuardDeps): Decision {
 	const { call } = context;
+	const scope = { platform: context.platform, env: context.env, root: context.root, host: context.host, now: context.now, deps };
 	let block: Block | null;
 	if (call.typed) {
-		block = checkTypedCall(call, {
-			platform: context.platform,
-			env: context.env,
-			cwd: null,
-			root: context.root,
-			host: context.host,
-			now: context.now,
-			deps,
-			overridesLogged: new Set(),
-		});
+		block = checkTypedCall(call, { ...scope, cwd: null, overridesLogged: new Set() });
 	} else if (call.shell) {
 		if (call.command === null) return call.toolName.toLowerCase() === 'monitor' ? { allow: true } : { allow: true, note: 'payload has no command; allowed' };
-		block = checkShell(call.command, { platform: context.platform, env: context.env, cwd: context.cwd, root: context.root, host: context.host, now: context.now, deps });
+		block = checkShell(call.command, { ...scope, cwd: context.cwd });
 	} else {
 		block = checkCodeTool(call.toolName, call.input) ?? checkFileTool(call.input, call.toolName);
 	}
@@ -2939,7 +2941,7 @@ export function guardHandlers(overrides: Partial<GuardDeps> = {}): HookHandlers 
 			// Typed text's control keys are read both as line breaks and as nothing, and a key record blocks (owner decision
 			// Q3 A, 2026-11-24; the review of its build, bypass-R2).
 			if (context.call.typed && KEY_RECORD.test(text)) {
-				const record = unreadableTyped(context.call.toolName, 'it holds a win32-input-mode key record, which the terminal reads as a key the guard does not decode');
+				const record = unreadableTyped(context.call.toolName, KEY_RECORD_REASON);
 				return blockMessage(record, context.root, context.platform);
 			}
 			const typed = context.call.typed ? text.replace(/\r/g, '\n') : null;

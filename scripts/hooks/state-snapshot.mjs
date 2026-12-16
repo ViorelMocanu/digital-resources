@@ -278,6 +278,16 @@ function newestStateAgeMinutes() {
 }
 
 /**
+ * The tool calls of a main-thread assistant entry; none for any other entry (a worker's, the owner's, a result).
+ * @param {any} entry
+ * @returns {any[]}
+ */
+function mainToolCalls(entry) {
+	if (entry?.type !== 'assistant' || entry.isSidechain === true || !Array.isArray(entry.message?.content)) return [];
+	return entry.message.content.filter((/** @type {any} */ part) => part?.type === 'tool_use');
+}
+
+/**
  * Time (ms) of the last main-thread assistant entry whose tool calls satisfy `test`, or null.
  * @param {string | undefined} path
  * @param {string} needle
@@ -287,9 +297,7 @@ function newestStateAgeMinutes() {
 function lastToolCallAt(path, needle, test) {
 	if (!path || !existsSync(path)) return null;
 	return lastInTranscript(path, needle, (entry) => {
-		if (entry?.type !== 'assistant' || entry.isSidechain === true || !Array.isArray(entry.message?.content)) return undefined;
-		const hit = entry.message.content.some((/** @type {any} */ part) => part?.type === 'tool_use' && test(part));
-		const at = hit ? Date.parse(entry.timestamp) : NaN;
+		const at = mainToolCalls(entry).some(test) ? Date.parse(entry.timestamp) : NaN;
 		return Number.isFinite(at) ? at : undefined;
 	});
 }
@@ -303,10 +311,8 @@ function sessionSlug(path) {
 	if (!path || !existsSync(path)) return null;
 	const slugRe = new RegExp(String.raw`docs[\\/]+state[\\/]+${STATE_NAME}([\w.-]+?)\.md`, 'g');
 	return lastInTranscript(path, 'state', (entry) => {
-		if (entry?.type !== 'assistant' || entry.isSidechain === true || !Array.isArray(entry.message?.content)) return undefined;
 		let slug;
-		for (const part of entry.message.content) {
-			if (part?.type !== 'tool_use') continue;
+		for (const part of mainToolCalls(entry)) {
 			for (const m of JSON.stringify(part.input ?? {}).matchAll(slugRe)) slug = m[1];
 		}
 		return slug;
@@ -335,10 +341,9 @@ function taskSlug() {
 function writtenSlug(path) {
 	if (!path || !existsSync(path)) return null;
 	return lastInTranscript(path, 'state', (entry) => {
-		if (entry?.type !== 'assistant' || entry.isSidechain === true || !Array.isArray(entry.message?.content)) return undefined;
 		let slug;
-		for (const part of entry.message.content) {
-			if (part?.type === 'tool_use' && (part.name === 'Write' || part.name === 'Edit')) slug = SNAPSHOT_PATH_RE.exec(String(part.input?.file_path ?? ''))?.[1] ?? slug;
+		for (const part of mainToolCalls(entry)) {
+			if (part.name === 'Write' || part.name === 'Edit') slug = SNAPSHOT_PATH_RE.exec(String(part.input?.file_path ?? ''))?.[1] ?? slug;
 		}
 		return slug;
 	});
