@@ -17,7 +17,7 @@ allowBuilds:
 # One range for a package that more than one place names: package.json and the override below refer to it as
 # `catalog:`, which pnpm 11 prefers to the `$name` form.
 catalog:
-    'astro': '^7.4.14'
+    'astro': '^7.5.0'
 
 overrides:
     # The plugin lists one exact, old Astro as its own dependency, which installed a second, vulnerable copy of Astro
