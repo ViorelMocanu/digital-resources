@@ -48,7 +48,7 @@ Every event the site's code sends carries `page_kind` and the page's ids (`secti
 | `list:filter_update` | A filter checkbox | `filter_group`, `filter_option`, `is_checked` |
 | `list:sort_update` | A sort choice | `sort_option` |
 | `list:panel_click` | The filter or sort panel | `panel`, `is_open` |
-| `resource:action_click` | Share, save, report, or the check mark | `action`, `resource_id` |
+| `resource:action_click` | Share, save or report | `action`, `resource_id` |
 | `help:link_click` | A link of the help list | `help_link` |
 | `outbound:link_click` | Any other link that leaves the site | `destination_host` or `is_mailto`, `link_area` |
 | `menu:button_click` | The menu button | `is_open` |

@@ -23,6 +23,26 @@ The project's milestones, newest first. It answers "what happened, and what did 
 
 ## Milestones
 
+### 2026-12-28: code nobody uses removed after an audit
+
+**Delivered**
+
+- `openspec/changes/audit-clean-up/`: the owner decided every open point of a code audit (read at `c573db9`) with option A. Gone are the hidden "mark as done" button with its `mark_done` event action, the switched-off picture code of the section pages, the Romanian and English switch, the mock-up of the comments section, the sentence on `/r/resilient-web-design` that invited comments, and the command guard's own entry for Cursor hooks. This settles, for two of its files, the deletion list the owner put off on 2026-11-11 (D13).
+- Kept, against the audit: `src/components/ResponsiveImage.astro`. The audit found it unused, but the owner had the stored pictures of three resource pages switched back on the same day, and they use it.
+- Checks: lint, types, generated files, format and `pnpm build` (56 pages) pass. Every unit and browser test passed on the final code, though not in one run: under full processor load 13 of 1,926 unit tests and 6 of 139 browser tests ran into time limits and passed in a rerun. Build comparison and 112 screenshots: only `/r/resilient-web-design` looks different; the styles shrink from 52,808 to 49,012 bytes.
+
+**What went well**
+
+- Looking at the working tree and the other running threads before the first deletion showed that a file on the approved list had come back into use minutes earlier.
+
+**What to do differently**
+
+- With the processor at 100%, unit tests failed on time alone (5-second limits, a 1.5-second budget and an "n min ago" text whose start is set when `scripts/hooks/guard.test.ts` loads), and page loads stalled for 30 seconds. A failed run under load is rerun in part before anybody reads it as a fault, and the report names both runs.
+
+**Next**
+
+One complete run of the checks on a calmer machine (task 4.1), then the owner's commit; Phase 6 brings the pictures of the section pages back, and five of the six sections still share one drawing.
+
 ### 2026-11-15: the owner's answers to Phase 5 built, with a share card for every page
 
 **Delivered**

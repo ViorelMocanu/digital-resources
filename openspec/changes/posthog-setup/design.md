@@ -41,7 +41,7 @@ Names follow PostHog's guidance: lower case, `category:object_action`, verbs fro
 | `list:filter_update` | A filter checkbox | `filter_group` (`tip`, `nivel`, `costuri`), `filter_option`, `is_checked` |
 | `list:sort_update` | A sort choice | `sort_option` |
 | `list:panel_click` | The filter or sort panel opens or closes | `panel` (`filter`, `sort`), `is_open` |
-| `resource:action_click` | Share, save, report, or the check mark in a list | `action` (`share`, `save`, `report`, `mark_done`), `resource_id` |
+| `resource:action_click` | Share, save or report | `action` (`share`, `save`, `report`), `resource_id` |
 | `help:link_click` | A link of the help list, on the not-found page and empty lists (a click or a middle click) | `help_link` (`back`, `home`, `search`, `contact`, `email`) |
 | `outbound:link_click` | Any other link that leaves the site (a click or a middle click) | `destination_host` (no path, no address), `link_area` (`header`, `footer`, `content`), `is_mailto` |
 | `menu:button_click` | The menu button | `is_open` |

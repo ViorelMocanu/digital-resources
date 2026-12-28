@@ -198,7 +198,7 @@ function trackListClick(link: HTMLAnchorElement, page: PageDetails, event: Mouse
 }
 
 /**
- * The click on a button of a resource: share, save, report, or the check mark in a list.
+ * The click on a button of a resource: share, save or report.
  * @param button The button.
  * @param page The current page.
  * @returns True when the button is one of them.

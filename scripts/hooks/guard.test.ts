@@ -2859,27 +2859,6 @@ describe('the guard entry point, per host (D5, D6)', () => {
 		expect(spawnGuard('claude', claude('Monitor', { ws: 'ws://127.0.0.1:4901' }))).toEqual({ status: 0, stdout: '', stderr: '' });
 	});
 
-	it('Cursor: a deny prints its JSON and exits 0, which survives PowerShell; an allow prints the provisional form', () => {
-		const payload = {
-			conversation_id: 'k1',
-			generation_id: 'g1',
-			hook_event_name: 'beforeShellExecution',
-			cursor_version: '3.24.9',
-			workspace_roots: [root],
-			command: 'git push',
-			cwd: root,
-			sandbox: false,
-		};
-		const env = guardEnv({ CURSOR_VERSION: '3.24.9' });
-		const deny = only0or2(spawnGuard('cursor', payload, env));
-		expect(deny.status).toBe(0);
-		expect(JSON.parse(deny.stdout)).toMatchObject({ permission: 'deny' });
-		expect((JSON.parse(deny.stdout) as { agent_message: string }).agent_message).toContain('git push');
-		const allow = only0or2(spawnGuard('cursor', { ...payload, command: 'git status' }, env));
-		expect(allow.status).toBe(0);
-		expect(JSON.parse(allow.stdout)).toEqual({});
-	});
-
 	it('Codex: Bash with an argv command, and apply_patch headers; a deny is its JSON with exit 0', () => {
 		const base = { session_id: 'x1', turn_id: 't1', transcript_path: join(scratch, 'r.jsonl'), cwd: root, hook_event_name: 'PreToolUse', model: 'gpt-5' };
 		/**
@@ -3057,7 +3036,7 @@ describe('the guard entry point, per host (D5, D6)', () => {
 		expect(spawnGuard('claude', claude('PowerShell', { command: read }))).toEqual({ status: 0, stdout: '', stderr: '' });
 	});
 
-	it('the Claude-file entries do nothing under Cursor and Grok, and the Cursor-file entry nothing under Grok', () => {
+	it('the Claude-file entries do nothing under Cursor and Grok', () => {
 		const cursorPayload = {
 			conversation_id: 'k1',
 			cursor_version: '3.24.9',
@@ -3071,14 +3050,11 @@ describe('the guard entry point, per host (D5, D6)', () => {
 		expect(JSON.parse(underCursor.stdout)).toEqual({});
 		const grokPayload = { sessionId: 'g1', cwd: root, hook_event_name: 'PreToolUse', toolName: 'Bash', toolInput: { command: 'git push' } };
 		expect(spawnGuard('claude', grokPayload, guardEnv({ GROK_HOOK_EVENT: 'PreToolUse' }))).toEqual({ status: 0, stdout: '', stderr: '' });
-		expect(spawnGuard('cursor', grokPayload, guardEnv({ GROK_HOOK_EVENT: 'PreToolUse' }))).toEqual({ status: 0, stdout: '', stderr: '' });
 	});
 
 	it('fails open on bad JSON, logging under the root from the project-folder variable', () => {
 		expect(spawnGuard('claude', '{not json')).toEqual({ status: 0, stdout: '', stderr: '' });
-		const cursor = spawnGuard('cursor', '{not json');
-		expect(cursor.status).toBe(0);
-		expect(JSON.parse(cursor.stdout)).toEqual({});
+		expect(spawnGuard('codex', '{not json')).toEqual({ status: 0, stdout: '', stderr: '' });
 		expect(spawnGuard('claude', '{not json', guardEnv({ CLAUDE_PROJECT_DIR: join(root, 'scripts') })).status).toBe(0);
 		expect(readFileSync(join(root, 'tmp', 'agent-state', 'hook-errors.log'), 'utf8')).toContain('not a JSON object');
 	});

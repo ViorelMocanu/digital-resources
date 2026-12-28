@@ -120,18 +120,6 @@ a#skip:focus { clip-path: unset; position: static; width: auto; height: auto; }
 			@media (width >= $desktop) { top: unset; }
 		}
 		*/
-			.LanguagePicker { width: 100%; padding: 0.5rem 0.5rem 0; background: var(--dark-200); font-size: 1rem; line-height: 1.5em;
-				@media (width >= $desktop) { order: 2; width: auto; padding: 0; margin-left: auto; background: transparent; }
-			}
-				.LanguagePickerList { display: flex; flex-direction: row; gap: 1rem; margin: 0; padding: 0; list-style-type: none; }
-					.LanguagePickerItem { display: block; }
-						.LanguagePickerLink { display: flex; flex-direction: row; gap: 0.25rem; padding: 0.5rem; text-decoration: none; background: var(--dark-300); opacity: 0.5;
-							@media (width >= $desktop) { padding: 1.125rem 1rem; background: transparent; }
-						}
-						.LanguagePickerLink:hover { background: var(--accent-400); color: var(--dark-100); }
-						.LanguagePickerLink:hover .Icon { opacity: 0.75; }
-						.Active .LanguagePickerLink { background: var(--dark-100); opacity: 1; }
-						.Active .LanguagePickerLink:hover { background: var(--dark-100); color: var(--accent-400); }
 							.LinkText { display: block; }
 			.MenuTrigger { display: block; width: 3rem; padding: 0.75rem; position: relative; background: transparent; border: none; text-align: center; cursor: pointer;
 				@media (width >= $desktop) { display: none; }
@@ -338,9 +326,6 @@ a#skip:focus { clip-path: unset; position: static; width: auto; height: auto; }
 								.FilterOptionLabel .Icon { width: 1.5rem; height: 1.5rem; text-align: center; line-height: 1.5rem; }
 								// .FilterOptionText {  }
 		.ResourceContainer { display: block; border-right: 1px solid var(--light-900); }
-			.ResourceCategory { display: block; margin: 0; padding: 0.5rem; border-bottom: 1px solid var(--light-900); font-size: 1.5rem; line-height: 1em; font-weight: bold;
-				@media (width >= $desktop) { padding: 1rem; font-size: 3rem; line-height: 1em; border-right: 1px solid var(--light-900); }
-			}
 			.ResourceSubcategory { display: block; margin: 0; padding: 0.5rem; border-bottom: 1px solid var(--light-900); font-size: 1rem; line-height: 1em; font-weight: normal; color: var(--accent-400);
 				@media (width >= $desktop) { padding: 1rem; font-size: 2rem; line-height: 2.5rem; border-right: 1px solid var(--light-900); }
 			}
@@ -358,11 +343,6 @@ a#skip:focus { clip-path: unset; position: static; width: auto; height: auto; }
 					@media (width >= 600px) { flex-grow: 1; }
 					@media (width >= $desktop) { grid-column: 1 / span 1; grid-row: 1 / span 1; padding: 0; border-right: 1px solid var(--light-900); }
 				}
-					.ResourceStatus { display: none; /* display: flex; */ align-items: flex-start; margin: 0; padding: 0.75rem 0.5rem 0.25rem; appearance: none; background: transparent; border: none;
-						@media (width >= 600px) { padding: 1.25rem 1rem 0.5rem; margin: 0 2.5rem 0 0; }
-						@media (width >= 750px) { margin: 0 5rem 0 0; }
-						@media (width >= $desktop) { padding: 1.25rem 1rem 1rem; margin: 0; }
-					}
 					.ResourceTitle { display: flex; flex-grow: 1; margin: 0; align-items: stretch; }
 						.ResourceLink { display: block; padding: 0.5rem 0 0.25rem 0.5rem; flex-grow: 1; font-size: 1.25rem; line-height: 1.5rem; font-weight: bold; text-wrap: balance; text-decoration-thickness: 2px; text-decoration-skip-ink: auto; text-decoration-color: var(--medium-500);
 							@media (width >= 600px) { padding: 1rem 0 0.5rem 1rem; }
@@ -668,56 +648,6 @@ a#skip:focus { clip-path: unset; position: static; width: auto; height: auto; }
 							@media (width >= 800px) { display: none; }
 							@media (width >= 1600px) { display: inline; }
 						}
-		.Comments { border-top: 1px solid var(--light-900);
-			@media (width >= 750px) { margin: 0 1rem 1rem; border: 1px solid var(--light-900); }
-			@media (width >= $desktop) { margin: 0; border: none; border-right: 1px solid var(--light-900); }
-		}
-		.ResourcePage .Comments {
-			@media (width >= $desktop) { border-left: 1px solid var(--light-900); border-right: 0; }
-		}
-			.CommentTitle { @extend .ResourceCategory; padding: 1rem 0.5rem 0.5rem;
-				@media (width >= $desktop) { padding: 2rem 1rem 0; border: none; }
-			}
-			.CommentList { display: block; margin: 0; padding: 0; list-style-type: none;
-				@media (width >= $desktop) { margin: 1rem; border: 1px solid var(--light-900); }
-			}
-				.CommentItem { display: block; border-bottom: 1px solid var(--light-900); }
-				.CommentChild { border-left: 1rem solid var(--light-900); }
-					// .CommentArticle {  }
-						.CommentHeader { display: flex; flex-direction: column;
-							@media (width >= 450px) { flex-direction: row; justify-content: space-between; }
-						}
-							.CommentAuthor { display: flex; flex-direction: row; align-items: center; gap: 0.25rem; padding: 0.5rem; border-bottom: 1px solid var(--dark-400);
-								@media (width >= 450px) { border-bottom: none; }
-								@media (width >= $desktop) { padding: 0.5rem 1rem; }
-							}
-								.CommentAuthorAvatar { display: block; width: 2rem; height: 2rem; overflow: hidden; background: var(--light-900); border-radius: 50%; }
-								// .CommentAuthorName {  }
-							.CommentActions { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; }
-								.CommentAction { display: block; width: 3rem; height: 3rem; padding: 0; margin: 0; background: transparent; color: var(--light-900); border: none; }
-								.CommentAction:hover { background: var(--accent-400); color: var(--light-900); }
-								.CommentAction:active { background: var(--light-900); color: var(--accent-400); }
-								// .CommentUpvote {  }
-								// .CommentDownvote {  }
-								// .VoteCount {  }
-						.CommentBody { display: block; padding: 1rem 0.5rem; border-top: 1px solid var(--dark-400); border-bottom: 1px solid var(--dark-400);
-							@media (width >= $desktop) { padding: 1rem; }
-						}
-						.CommentFooter { display: flex; flex-direction: column;
-							@media (width >= 450px) { flex-direction: row; justify-content: space-between; }
-						}
-							.CommentTime { border-bottom: 1px solid var(--dark-400);
-								@media (width >= 450px) { border-bottom: none; }
-							}
-								.CommentLink { display: block; padding: 0.5rem; color: var(--light-600); font-size: 0.75rem; line-height: 1.5rem; text-decoration: none;
-									@media (width >= $desktop) { padding: 0.5rem 1rem; }
-								}
-							// .CommentFooter .CommentActions {  }
-								.CommentFooter .CommentAction { display: flex; flex-direction: row; gap: 0.25rem; width: auto; height: auto; padding: 0.5rem;
-									@media (width >= $desktop) { padding: 0.5rem 1rem; }
-								}
-								// .CommentEdit {  }
-								// .CommentReply {  }
 
 	.Newsletter { padding: 0.5rem 1.5rem; background: var(--light-900); color: var(--dark-100);
 		@media (width >= 600px) { padding: 1rem 1.5rem; }

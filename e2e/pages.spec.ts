@@ -102,3 +102,23 @@ test.describe('the pages of Phase 5', { tag: '@desktop-only' }, () => {
 		await expect(page.locator('a.ResourceLink[href="/r/resilient-web-design"]')).toContainText('\u{1F4D6}');
 	});
 });
+
+test.describe('the picture stored with a resource', () => {
+	// The files of src/content/resources/ that have an `imageLocalUrl`, each with its `imageAlt`, copied by hand.
+	const pictures = [
+		{ path: '/r/complete-beginners-guide-to-information-architecture/', alt: 'Complete Beginner\u2019s Guide to Information Architecture' },
+		{ path: '/r/how-does-the-web-work/', alt: 'The Odin Project logo' },
+		{ path: '/r/odin-project-web-development/', alt: 'The Odin Project - Web Development 101' },
+	];
+	for (const { path, alt } of pictures) {
+		test(`${path} shows it, with its alt text`, async ({ page, errors }) => {
+			await page.goto(path);
+			const picture = page.locator('a.HeroVisual img');
+			await expect(picture).toBeVisible();
+			await expect(picture).toHaveAttribute('alt', alt);
+			// A picture whose file is missing or broken is visible too, but has no width of its own.
+			await expect.poll(async () => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+			expect(errors).toEqual([]);
+		});
+	}
+});

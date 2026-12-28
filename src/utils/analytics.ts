@@ -202,11 +202,10 @@ export function outboundTarget(href: string, pageUrl: string): { destination_hos
 }
 
 /** The actions of a resource's buttons, named by PostHog's event. */
-export type ResourceActionName = 'share' | 'save' | 'report' | 'mark_done';
+export type ResourceActionName = 'share' | 'save' | 'report';
 
-/** The class that marks each resource button: the check mark in a list, and the icons of the action list. */
+/** The class that marks each resource button: the icons of the action list. */
 const RESOURCE_ACTIONS: ReadonlyMap<string, ResourceActionName> = new Map([
-	['ResourceStatus', 'mark_done'],
 	['IconShare', 'share'],
 	['IconLike', 'save'],
 	['IconReport', 'report'],

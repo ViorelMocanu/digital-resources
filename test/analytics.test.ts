@@ -279,7 +279,6 @@ describe('event details', () => {
 	});
 
 	it('names the action of a resource button from its classes', () => {
-		expect(resourceAction(['ResourceStatus'])).toBe('mark_done');
 		expect(resourceAction(['InfoLink', 'Icon', 'IconShare'])).toBe('share');
 		expect(resourceAction(['InfoLink', 'Icon', 'IconLike'])).toBe('save');
 		expect(resourceAction(['InfoLink', 'Icon', 'IconReport'])).toBe('report');

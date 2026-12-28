@@ -6,7 +6,6 @@ import { PAGE_SIZE } from '@config';
 import ResourceFilter from '@components/ResourceFilter.astro';
 import ResourceList from '@components/ResourceList.astro';
 import ResourceTOC from '@components/ResourceTOC.astro';
-// import ResponsiveImage from '@components/ResponsiveImage.astro';
 import getSortedItems from '@utils/getSortedItems';
 import { requireMinWidth } from '@utils/imageRules';
 
@@ -52,20 +51,7 @@ const breadcrumbArray = [
 
 <Layout title={pageTitle} description={pageDescription} template="SectionPage" activeMenu={section.id} breadcrumbArray={breadcrumbArray}>
 	<div class="Hero" id="hero">
-		{section.data.imageUrl && <div class="HeroVisual">
-			{/* @TODO breakpoint must be edited here */}
-			{/*
-					<ResponsiveImage
-						breakpoint={1100}
-						classList={['HeroImage']}
-						image={section.data.imageUrl}
-						width={287}
-						height={120}
-						alt={section.data.imageAlt || 'Without alt'}
-						lazyLoading={false}
-					/>
-					*/}
-		</div>}
+		{section.data.imageUrl && <div class="HeroVisual"></div>}
 		<div class="HeroText">
 			<h1 class="HeroTitle">{section.data.title}</h1>
 			<details class="HeroDetails">

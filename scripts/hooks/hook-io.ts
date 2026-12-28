@@ -19,13 +19,13 @@ import { appendFileSync, mkdirSync, statSync, writeSync } from 'node:fs';
 // ─── Hosts ───────────────────────────────────────────────────────────────────
 
 /** The host a hook command is configured for: its first argument. */
-export type HostHint = 'claude' | 'cursor' | 'codex' | 'grok' | 'antigravity';
+export type HostHint = 'claude' | 'codex' | 'grok' | 'antigravity';
 
-/** The host that actually ran the hook; Copilot CLI reads the Claude file and has no hint of its own. */
-export type Host = HostHint | 'copilot';
+/** The host that actually ran the hook; Cursor and Copilot CLI read the Claude file and have no hint of their own. */
+export type Host = HostHint | 'cursor' | 'copilot';
 
 /** Every configured host hint. */
-export const HOST_HINTS: readonly HostHint[] = ['claude', 'cursor', 'codex', 'grok', 'antigravity'];
+export const HOST_HINTS: readonly HostHint[] = ['claude', 'codex', 'grok', 'antigravity'];
 
 /** A parsed hook payload. */
 export type Payload = Record<string, unknown>;
@@ -43,9 +43,9 @@ export const MAX_MESSAGE_CHARS = 600;
 export const MAX_LOG_LINE_CHARS = 200;
 
 /**
- * What the Cursor guard prints when it allows. Cursor blocks a permission hook whose stdout is not valid JSON, and
- * `{"permission":"allow"}` may skip its own approval prompt; `{}` is the lightest valid form. Provisional until the
- * owner's probe settles Open Question 14; until then the Cursor guard is written but not claimed.
+ * What a hook prints under Cursor, which also runs the Claude-file entries. Cursor blocks a permission hook whose
+ * stdout is not valid JSON, and `{"permission":"allow"}` may skip its own approval prompt; `{}` is the lightest valid
+ * form.
  */
 export const CURSOR_ALLOW_OUTPUT = '{}';
 
@@ -80,15 +80,14 @@ export function detectHost(hint: HostHint, env: Env, payload: Payload): Host {
 	if (hint === 'codex' || hint === 'antigravity') return hint;
 	if ((env.GROK_HOOK_EVENT ?? '') !== '' || (has(payload, 'toolName') && has(payload, 'toolInput'))) return 'grok';
 	const cursorShape = has(payload, 'cursor_version') || has(payload, 'conversation_id') || !has(payload, 'session_id');
-	if (hint === 'cursor' || ((env.CURSOR_VERSION ?? '') !== '' && cursorShape)) return 'cursor';
+	if ((env.CURSOR_VERSION ?? '') !== '' && cursorShape) return 'cursor';
 	if (has(payload, 'toolName') && has(payload, 'toolArgs')) return 'copilot';
 	return hint;
 }
 
 /**
  * Whether a hook entry should act for the host that ran it (design D1). The Claude-file entries act for Claude Code
- * and Copilot, and do nothing under Cursor and Grok, which have entries of their own; the Cursor-file entry does
- * nothing under Grok.
+ * and Copilot, and do nothing under Cursor, which has written rules only, and Grok, which has entries of its own.
  * @param hint The configured host.
  * @param host The detected host.
  * @returns True when the entry should judge the call.
@@ -117,7 +116,7 @@ export const TYPED_TOOLS: ReadonlyMap<string, string> = new Map([
 
 /** A tool call, read out of any host's payload. */
 export interface ToolCall {
-	/** The tool's name as the host sent it; empty for Cursor's `beforeShellExecution`. */
+	/** The tool's name as the host sent it; empty when the payload names none. */
 	toolName: string;
 	/** The tool's arguments. */
 	input: Record<string, unknown>;
@@ -204,10 +203,9 @@ function typedText(input: Record<string, unknown>, key: string): string {
 }
 
 /**
- * Read the tool call out of a host's payload (Claude and Codex `tool_input`, Cursor's top-level `command`, Grok's
- * `toolInput`, Antigravity's `toolCall.args` and Copilot's `toolArgs`, either of which may be a JSON string; owner
- * decision Q6 A, 2026-11-24, for Antigravity's). A typing tool's text ({@link TYPED_TOOLS}) is its command (owner
- * decision Q3 A, 2026-11-24).
+ * Read the tool call out of a host's payload (Claude and Codex `tool_input`, Grok's `toolInput`, Antigravity's
+ * `toolCall.args` and Copilot's `toolArgs`, either of which may be a JSON string; owner decision Q6 A, 2026-11-24, for
+ * Antigravity's). A typing tool's text ({@link TYPED_TOOLS}) is its command (owner decision Q3 A, 2026-11-24).
  * @param host The detected host.
  * @param payload The payload.
  * @returns The tool call.
@@ -226,9 +224,6 @@ export function readToolCall(host: Host, payload: Payload): ToolCall {
 		toolName = typeof payload.toolName === 'string' ? payload.toolName : '';
 		const args = payload.toolArgs;
 		input = asObject(typeof args === 'string' ? parseJson(args) : args);
-	} else if (!has(payload, 'tool_input') && typeof payload.command === 'string') {
-		toolName = '';
-		input = { command: payload.command };
 	} else {
 		toolName = typeof payload.tool_name === 'string' ? payload.tool_name : '';
 		input = asObject(payload.tool_input);
@@ -398,10 +393,10 @@ export function jsonOutput(value: unknown, exitCode: 0 | 2 = 0): HookOutput {
 /**
  * Render a decision in a host's format (design D5): an allow never emits a decision that would skip the host's own
  * prompt. A deny reaches each host in the form that survives the shell the host may wrap the command in, because
- * PowerShell's `-Command` turns any native exit code other than 0 or 1 into 1, which Cursor and Codex read as a
- * failed hook and so allow:
+ * PowerShell's `-Command` turns any native exit code other than 0 or 1 into 1, which Codex reads as a failed hook and
+ * so allows:
  * - Claude Code and Copilot run the command without a shell between: stderr with exit 2.
- * - Cursor and Codex: their JSON deny on stdout with exit 0, and the message on stderr for the log.
+ * - Codex: its JSON deny on stdout with exit 0, and the message on stderr for the log.
  * - Grok honours its JSON whatever the exit code: the JSON, stderr and exit 2.
  * - Antigravity: its JSON with exit 0.
  * @param host The detected host.
@@ -417,8 +412,6 @@ export function renderOutput(host: Host, decision: Decision): HookOutput {
 	switch (host) {
 		case 'antigravity':
 			return jsonOutput({ decision: 'deny', reason: message });
-		case 'cursor':
-			return { ...jsonOutput({ permission: 'deny', user_message: message, agent_message: message }), stderr };
 		case 'codex':
 			return { ...jsonOutput({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: message } }), stderr };
 		case 'grok':

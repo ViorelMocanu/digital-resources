@@ -35,7 +35,6 @@ import { join } from 'node:path';
 
 describe('hosts (D1)', () => {
 	it('reads the hint, defaulting to claude', () => {
-		expect(parseHint('cursor')).toBe('cursor');
 		expect(parseHint('GROK')).toBe('grok');
 		expect(parseHint(undefined)).toBe('claude');
 		expect(parseHint('nonsense')).toBe('claude');
@@ -49,8 +48,6 @@ describe('hosts (D1)', () => {
 		expect(detectHost('claude', { CURSOR_VERSION: '3.24.9' }, { conversation_id: 'k', tool_name: 'Shell', tool_input: {} })).toBe('cursor');
 		expect(detectHost('claude', { CURSOR_VERSION: '3.24.9' }, claudePayload)).toBe('claude');
 		expect(detectHost('claude', {}, { sessionId: 'p', toolName: 'bash', toolArgs: '{}' })).toBe('copilot');
-		expect(detectHost('cursor', {}, { command: 'x' })).toBe('cursor');
-		expect(detectHost('cursor', { GROK_HOOK_EVENT: 'PreToolUse' }, { command: 'x' })).toBe('grok');
 		expect(detectHost('codex', { GROK_HOOK_EVENT: 'x' }, claudePayload)).toBe('codex');
 		expect(detectHost('antigravity', {}, { toolCall: {} })).toBe('antigravity');
 	});
@@ -60,7 +57,6 @@ describe('hosts (D1)', () => {
 		expect(hostActs('claude', 'copilot')).toBe(true);
 		expect(hostActs('claude', 'cursor')).toBe(false);
 		expect(hostActs('claude', 'grok')).toBe(false);
-		expect(hostActs('cursor', 'grok')).toBe(false);
 		expect(hostActs('grok', 'grok')).toBe(true);
 	});
 });
@@ -69,7 +65,6 @@ describe('readToolCall', () => {
 	it("reads every host's shape", () => {
 		expect(readToolCall('claude', { cwd: '/r', tool_name: 'Bash', tool_input: { command: 'git status' } })).toMatchObject({ shell: true, command: 'git status', cwd: '/r' });
 		expect(readToolCall('codex', { cwd: '/r', tool_name: 'Bash', tool_input: { command: ['bash', '-lc', 'git push origin'] } }).command).toBe("bash -lc 'git push origin'");
-		expect(readToolCall('cursor', { command: 'ls', workspace_roots: ['/w'] })).toMatchObject({ shell: true, command: 'ls', cwd: '/w' });
 		expect(readToolCall('grok', { workspaceRoot: '/g', toolName: 'run_terminal_command', toolInput: { command: 'ls' } })).toMatchObject({
 			shell: true,
 			command: 'ls',
@@ -165,7 +160,7 @@ describe('readHookCall (D1)', () => {
 
 	it('says why it skips: an open stdin, a payload that is not an object, or a host the entry does not act for', () => {
 		expect(readHookCall(input('claude', null))).toEqual({ ok: false, reason: 'stdin', host: 'claude' });
-		expect(readHookCall(input('cursor', 'nope'))).toEqual({ ok: false, reason: 'payload', host: 'cursor' });
+		expect(readHookCall(input('codex', 'nope'))).toEqual({ ok: false, reason: 'payload', host: 'codex' });
 		expect(readHookCall(input('claude', '{"session_id":"s"}', { GROK_HOOK_EVENT: 'PostToolUse' }))).toEqual({ ok: false, reason: 'host', host: 'grok' });
 	});
 
@@ -210,7 +205,7 @@ describe('roots and scratch paths (D1)', () => {
 describe('output per host (D5)', () => {
 	const deny = { allow: false as const, message: 'resurse guard blocked: git push (git push)' };
 
-	it('allows without a decision, Cursor with its provisional form', () => {
+	it('allows without a decision, Cursor with an empty JSON object', () => {
 		for (const host of ['claude', 'codex', 'grok', 'copilot', 'antigravity'] as const) {
 			expect(renderOutput(host, { allow: true })).toEqual({ stdout: '', stderr: '', exitCode: 0 });
 		}
@@ -221,10 +216,7 @@ describe('output per host (D5)', () => {
 		for (const host of ['claude', 'copilot'] as const) expect(renderOutput(host, deny)).toEqual({ stdout: '', stderr: `${deny.message}\n`, exitCode: 2 });
 	});
 
-	it('denies Cursor and Codex with exit 0 and their JSON, because PowerShell turns an exit 2 into 1, which they run', () => {
-		const cursor = renderOutput('cursor', deny);
-		expect(cursor.exitCode).toBe(0);
-		expect(JSON.parse(cursor.stdout)).toEqual({ permission: 'deny', user_message: deny.message, agent_message: deny.message });
+	it('denies Codex with exit 0 and its JSON, because PowerShell turns an exit 2 into 1, which it runs', () => {
 		const codex = renderOutput('codex', deny);
 		expect(codex.exitCode).toBe(0);
 		expect(JSON.parse(codex.stdout)).toEqual({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: deny.message } });
@@ -311,7 +303,7 @@ describe('the error log (D4)', () => {
 		};
 		const env = { CLAUDE_PROJECT_DIR: join(scratch, 'repo') };
 		expect(runHook({ hint: 'claude', stdin: null, env, platform: process.platform }, handlers)).toEqual({ stdout: '', stderr: '', exitCode: 0 });
-		expect(runHook({ hint: 'cursor', stdin: 'nope', env, platform: process.platform }, handlers)).toEqual({ stdout: `${CURSOR_ALLOW_OUTPUT}\n`, stderr: '', exitCode: 0 });
+		expect(runHook({ hint: 'codex', stdin: 'nope', env, platform: process.platform }, handlers)).toEqual({ stdout: '', stderr: '', exitCode: 0 });
 		const log = readFileSync(join(scratch, 'repo', 'tmp', 'agent-state', 'hook-errors.log'), 'utf8');
 		expect(log).toContain('stdin stayed open');
 		expect(log).toContain('not a JSON object');

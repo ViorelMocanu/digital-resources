@@ -119,6 +119,8 @@ What could be wrong, what was not checked, and what was left out on purpose.
 
 | File | Trigger | What it holds |
 | --- | --- | --- |
+| [2026-12-28-1625-audit-clean-up.md](2026-12-28-1625-audit-clean-up.md) | pause-point | Change audit-clean-up: edits made, build and screenshots compared (only the book page differs), every failed test passed in a rerun; one complete run of verify and the browser tests left, then the report; waits for /simplify and the owner's commit |
+| [2026-12-28-1557-audit-clean-up.md](2026-12-28-1557-audit-clean-up.md) | pause-point | Change audit-clean-up: all edits made (done button, section picture code, language switch, comments mock-up, Cursor guard entry; ResponsiveImage kept, in use again) and the build compared; screenshots, hook tests with a longer limit and browser tests still to finish |
 | [2026-12-16-1317-security-roundup.md](2026-12-16-1317-security-roundup.md) | handoff | Change runtime-node26-pnpm11 done on the agent side: Node 26, pnpm 11.29.1 (allowBuilds, catalog, shamefullyHoist), scan deleted; all checks pass; owner removes the Vercel corepack variable, pushes and reads the production log |
 | [2026-12-16-1307-security-roundup.md](2026-12-16-1307-security-roundup.md) | pause-point | Change runtime-node26-pnpm11: Pentest workflow deleted, Node 26 done and checked; pnpm 11.29.1 applied (catalog, shamefullyHoist, vercel.json install command) but not yet checked; install scripts under pnpm 11 next |
 | [2026-12-16-1240-security-roundup.md](2026-12-16-1240-security-roundup.md) | pause-point | Owner did the push, F9, F8 and the PR clean-up; Snyk PRs off (owner); waiting on three decisions: delete the Pentest-Tools workflow, Node 26, pnpm 11 or 12; alerts 177 and 183 are a stale GitHub index |

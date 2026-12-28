@@ -8,7 +8,7 @@ import { RESOURCE_TYPE_CHIPS } from '@utils/shareCard';
 import ResourceActionList from '@components/ResourceActionList.astro';
 import ResourceLocationList from '@components/ResourceLocationList.astro';
 import ResourceTagList from '@components/ResourceTagList.astro';
-// import ResponsiveImage from '@components/ResponsiveImage.astro';
+import ResponsiveImage from '@components/ResponsiveImage.astro';
 import { assertContentIntegrity } from '@utils/contentIntegrity';
 import { collections } from '@utils/collections';
 import { requireMinWidth } from '@utils/imageRules';
@@ -111,17 +111,16 @@ breadcrumbArray.push({
 			<img src={entry.data.image.imageUrl} alt={entry.data.image.imageAlt} width={1200} height={600} class:list={['HeroImage', 'ExternalImage']} />
 		</a>}
 		{entry.data.image && entry.data.image.imageLocalUrl && entry.data.url && <a class="HeroVisual" href={entry.data.url} title={`Vizitează resursa: ${entry.data.title}`}>
-			{/*
-					<ResponsiveImage
-						image={entry.data.image.imageLocalUrl}
-						alt={entry.data.image.imageAlt}
-						width={1200}
-						height={600}
-						lazyLoading={false}
-						classList={['HeroImage', 'InternalImage']}
-						breakpoint={1100}
-					/>
-					*/}
+			{/* Astro stops the build on an image without an alt text, and `imageAlt` is optional */}
+			<ResponsiveImage
+				image={entry.data.image.imageLocalUrl}
+				alt={entry.data.image.imageAlt ?? entry.data.title}
+				width={1200}
+				height={600}
+				lazyLoading={false}
+				classList={['HeroImage', 'InternalImage']}
+				breakpoint={1100}
+			/>
 		</a>}
 		<div class="HeroText">
 			{entry.data.url && <a
