@@ -149,7 +149,8 @@ describe('the launcher hook files', () => {
 	});
 });
 
-describe('the guard launchers, run as the tools run them', () => {
+// Each test starts real processes, several in a row, and on a busy computer one start can take seconds.
+describe('the guard launchers, run as the tools run them', { timeout: 60_000 }, () => {
 	const shell = process.platform === 'win32' ? (process.env['ComSpec'] ?? 'cmd.exe') : '/bin/sh';
 
 	/**

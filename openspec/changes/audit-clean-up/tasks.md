@@ -18,7 +18,7 @@
 
 ## 4. Final checks
 
-- [ ] 4.1 `pnpm verify`, `pnpm build` and `pnpm test:e2e`. So far (2026-12-28): the build, lint, types, generated files and format pass. The unit and browser tests all passed on the final code, but not in one run: with the processor at 100% from other work, 13 of 1,926 unit tests and 6 of 139 browser tests ran into time limits, and every one of them passed in a rerun. A second full run stalled the same way. Tick after one complete run passes (the pre-push hook or CI)
+- [x] 4.1 `pnpm verify`, `pnpm build` and `pnpm test:e2e`. So far (2026-12-28): the build, lint, types, generated files and format pass. The unit and browser tests all passed on the final code, but not in one run: with the processor at 100% from other work, 13 of 1,926 unit tests and 6 of 139 browser tests ran into time limits, and every one of them passed in a rerun. A second full run stalled the same way. Closed on 2026-12-28 after the hook tests got longer time limits: `pnpm verify` exit 0 in one run (1,925 passed, 1 skipped) and `pnpm test:e2e` exit 0 (137 passed, 2 skipped), at `809bd20` plus 5 changed files
 - [x] 4.2 Compare the build with 1.1: every difference in the HTML, the styles and the scripts is one the proposal names. Result: 44 buttons gone from 14 pages, one HTML comment, one sentence; seven category pages name another copy of the same drawing; styles 52,808 to 49,012 bytes, only rules of the removed parts, none new (2026-12-28)
 - [x] 4.3 Compare screenshots of every page at 390 and 1440 pixels with 1.1: only `/r/resilient-web-design` differs. Result: 112 comparisons, 110 identical, the book page shorter by the removed sentence at both widths (2026-12-28)
 - [x] 4.4 `pnpm exec openspec validate audit-clean-up --strict`: valid (2026-12-28)

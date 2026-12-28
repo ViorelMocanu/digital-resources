@@ -77,7 +77,8 @@ const state = (mode: string, s: Session, extra: Record<string, unknown> = {}, ex
 const grow = (s: Session, tokens: number): Session => Object.assign(s, { transcript: session(s.project.split(/[\\/]/).at(-1) ?? '', tokens).transcript });
 const scratchOf = (s: Session): string => join(s.project, 'tmp', 'compact-summaries');
 
-describe('state-snapshot hook', () => {
+// Each test starts real processes, several in a row, and on a busy computer one start can take seconds.
+describe('state-snapshot hook', { timeout: 60_000 }, () => {
 	it('stays silent below 350,000 tokens and warns at the line', () => {
 		const s = session('pressure', 349000);
 		expect(state('pressure', s)).toMatchObject({ status: 0, stdout: '' });
@@ -166,7 +167,7 @@ const clock = (iso: string): Record<string, string> => ({ STATE_HOOK_TEST_NOW: i
  */
 const warning = (result: Result): string => (JSON.parse(result.stdout) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
 
-describe('state-snapshot hook: the clock and the state file name (L-012)', () => {
+describe('state-snapshot hook: the clock and the state file name (L-012)', { timeout: 60_000 }, () => {
 	// 09:52 UTC is 18:52 in Tokyo.
 	const at1852 = clock('2026-11-24T09:52:00Z');
 

@@ -91,7 +91,8 @@ describe('findCheckout', () => {
 	});
 });
 
-describe('the entry point', () => {
+// Each test starts real processes, several in a row, and on a busy computer one start can take seconds.
+describe('the entry point', { timeout: 60_000 }, () => {
 	/**
 	 * Run the module as a hook, with a payload on stdin.
 	 * @param vendor The vendor argument.

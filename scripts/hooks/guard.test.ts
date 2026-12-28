@@ -2796,7 +2796,8 @@ function spawnGuard(hint: string, payload: unknown, env: NodeJS.ProcessEnv = gua
 	return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-describe('the guard entry point, per host (D5, D6)', () => {
+// Each test starts real processes, several in a row, and on a busy computer one start can take seconds.
+describe('the guard entry point, per host (D5, D6)', { timeout: 60_000 }, () => {
 	let scratch = '';
 	let root = '';
 
@@ -3147,9 +3148,12 @@ describe('the lock gate on a real holder (D17)', { timeout: 60_000 }, () => {
 	let other = '';
 	let holder: ChildProcess | null = null;
 	/** The fake holder's handshake: another thread's build, started three minutes ago. */
-	const fake: Holder = { ...HOLDER, pid: 31337, started: new Date(Date.now() - 3 * 60_000 - 5000).toISOString().replace(/\.\d+Z$/, '+00:00') };
+	let fake: Holder;
 
 	beforeAll(async () => {
+		// The start is taken here and not when the file loads: the tests above can run for more than a minute, and the
+		// message would then say 4 min ago.
+		fake = { ...HOLDER, pid: 31337, started: new Date(Date.now() - 3 * 60_000 - 5000).toISOString().replace(/\.\d+Z$/, '+00:00') };
 		scratch = makeScratchDir(LOCK_SCRATCH_PREFIX);
 		root = join(scratch, 'repo');
 		other = join(scratch, 'other');
