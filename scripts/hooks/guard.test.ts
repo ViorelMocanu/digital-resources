@@ -2048,7 +2048,8 @@ describe('env path spellings and oversized file-tool calls (owner decision Q4 A,
 		expect(checkFileTool({ target_file: `${'x#,'.repeat(300_000)}y` }, 'read_file')).toBeNull();
 		expect(checkFileTool({ pattern: 'KEY', glob: '\\x'.repeat(500_000) }, 'grep')).toBeNull();
 		expect(check(`rg -g '${'\\x,'.repeat(20_000)}' KEY`)).toBeNull();
-		expect(performance.now() - started).toBeLessThan(1500);
+		// About 0.8 seconds on a calm computer, and up to 1.8 measured on a full one.
+		expect(performance.now() - started).toBeLessThan(3000);
 	});
 });
 

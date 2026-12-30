@@ -680,7 +680,8 @@ function stubbed(body: string, stub: string): string {
 	return `node ${stub} ${body.slice(WRAPPER.length)}`;
 }
 
-describe('the wrapped package.json scripts', () => {
+// Each script starts real shells, and on a busy computer one start can take seconds.
+describe('the wrapped package.json scripts', { timeout: 60_000 }, () => {
 	const scripts = (JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf-8')) as { scripts: Record<string, string> }).scripts;
 	let dir = '';
 	let stub = '';

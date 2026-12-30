@@ -51,7 +51,7 @@ Stop and ask the owner before any of these.
 5. **Never silence a check:** no `eslint-disable`, no `@ts-ignore` or `@ts-expect-error`, no `--no-verify`, no `HUSKY=0`.
 6. **Never say "done", "fixed" or "passes" without the command output** that shows it. "Should pass" is not evidence.
 7. **Never start a background native agent.** Background work goes through the T3 `delegate_task` tool. A worker never starts workers.
-8. **Never copy a name or a path from another repository** into a tracked file.
+8. **Never copy a name or a path from another repository** into a tracked file. The one exception is the [last section of this file](#ideas-from-the-newsletters-knowledge-index), which the owner chose to keep public (2026-12-29).
 9. **Never run `openspec update`, `init`, `feedback` or `install`.** The first two rewrite the tool folders, `feedback` sends text off the machine, and `install` puts a binary outside the lockfile; all four are the owner's commands ([OpenSpec](#openspec)).
 10. **Never edit `pnpm-lock.yaml` or a generated file by hand.** Generated files carry a header that names their source.
 11. **Never use emojis** in any file or reply.
@@ -176,3 +176,7 @@ Every code change that is more than a small fix goes through an OpenSpec change 
 - Run the CLI as `pnpm exec openspec <command>`. `update`, `init`, `feedback` and `install` are the owner's commands; the guard blocks them.
 - Before work on a phase, read its proposal and requirements. Tick a task when it is verified.
 - A change in scope is written into the proposal first, with the owner's approval.
+
+## Ideas from the newsletters knowledge index
+
+Check `G:/_Projects/newsletters/_kb/index/by-project/resurse-dev.md` for curation, import and discovery ideas. Follow the sources before acting. Append decisions to `G:/_Projects/newsletters/_kb/feedback/resurse-dev.jsonl` using the contract in `G:/_Projects/newsletters/_kb/README.md`. For engineering practices that fit any repo (coding agents, testing, review, CI, dependencies), read the Top 15 of `G:/_Projects/newsletters/_kb/index/by-project/all-repos.md` the same way, and record a decision on one of those in this project's feedback file too, so the idea stays open for the other repos. Never edit other files in that repo.

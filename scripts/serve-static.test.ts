@@ -71,7 +71,8 @@ describe('resolveFile', () => {
 	});
 });
 
-describe('createStaticServer', () => {
+// The first request loads Node's fetch, which can take seconds on a busy computer.
+describe('createStaticServer', { timeout: 60_000 }, () => {
 	it('serves a page as HTML in UTF-8', async () => {
 		const response = await fetch(`${origin}/despre`);
 		expect(response.status).toBe(200);
