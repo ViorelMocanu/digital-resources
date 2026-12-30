@@ -18,14 +18,14 @@ import { appendFileSync, mkdirSync, statSync, writeSync } from 'node:fs';
 
 // ─── Hosts ───────────────────────────────────────────────────────────────────
 
+/** Every host a hook command can be configured for. */
+const HOST_HINTS = ['claude', 'codex', 'grok', 'antigravity'] as const;
+
 /** The host a hook command is configured for: its first argument. */
-export type HostHint = 'claude' | 'codex' | 'grok' | 'antigravity';
+export type HostHint = (typeof HOST_HINTS)[number];
 
 /** The host that actually ran the hook; Cursor and Copilot CLI read the Claude file and have no hint of their own. */
 export type Host = HostHint | 'cursor' | 'copilot';
-
-/** Every configured host hint. */
-export const HOST_HINTS: readonly HostHint[] = ['claude', 'codex', 'grok', 'antigravity'];
 
 /** A parsed hook payload. */
 export type Payload = Record<string, unknown>;

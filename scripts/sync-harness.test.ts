@@ -13,10 +13,10 @@ import {
 	syncAll,
 	validateConfig,
 } from './sync-harness.ts';
+import { STARTS_PROCESSES, initScratchRepo, isolatedGitEnv, makeScratchDir, removeScratchDir, scratchGit } from './lib/scratch-git.ts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { initScratchRepo, isolatedGitEnv, makeScratchDir, removeScratchDir, scratchGit } from './lib/scratch-git.ts';
 
 const repoRoot = resolve(import.meta.dirname, '..');
 const HEADER = '<!-- GENERATED -->';
@@ -945,7 +945,7 @@ describe('CLI output', () => {
 
 // ─── Staged tree check (design D4, D10; spec harness--pre-commit isolation) ──
 
-describe('staged tree check (--check --staged)', { timeout: 60_000 }, () => {
+describe('staged tree check (--check --staged)', STARTS_PROCESSES, () => {
 	/** Child env for git: inherited GIT_* removed, the owner's global and system config kept out. */
 	let env: NodeJS.ProcessEnv = {};
 

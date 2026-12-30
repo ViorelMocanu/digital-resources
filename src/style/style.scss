@@ -120,7 +120,7 @@ a#skip:focus { clip-path: unset; position: static; width: auto; height: auto; }
 			@media (width >= $desktop) { top: unset; }
 		}
 		*/
-							.LinkText { display: block; }
+			.LinkText { display: block; }
 			.MenuTrigger { display: block; width: 3rem; padding: 0.75rem; position: relative; background: transparent; border: none; text-align: center; cursor: pointer;
 				@media (width >= $desktop) { display: none; }
 			}

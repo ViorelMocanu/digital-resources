@@ -119,6 +119,8 @@ What could be wrong, what was not checked, and what was left out on purpose.
 
 | File | Trigger | What it holds |
 | --- | --- | --- |
+| [2026-12-30-2153-simplify-8.md](2026-12-30-2153-simplify-8.md) | pause-point | The eighth simplify run (base `226b6fa`) applied and checked, uncommitted; the minimatch update is scheduled for 2027-01-02, 10:00; the owner decides whether the second audit and the `$name` form of the override check, both leftovers of pnpm 10, go |
+| [2026-12-30-2138-dependabot-403.md](2026-12-30-2138-dependabot-403.md) | manual-compact | The 19 updates are committed as `5d556d1`, not pushed; the owner chose to wait with minimatch: the update is to be scheduled for 2027-01-02, then the eighth `/simplify` run with base `226b6fa` |
 | [2026-12-30-0521-dependabot-403.md](2026-12-30-0521-dependabot-403.md) | pause-point | The 19 updates of Dependabot's pull request 403 made on `main`, two overrides gone, the pages pixel-identical, uncommitted; a new minimatch advisory fails the CI audits until its fix passes the seven-day wait (2027-01-02) or the owner makes an exception |
 | [2026-12-30-0336-parse5-advisory.md](2026-12-30-0336-parse5-advisory.md) | manual-compact | The parse5 fix is pushed and CI is green on `46e1ad3`; why Dependabot's pull request 403 fails (two overrides no longer needed); `/simplify` is due from `226b6fa`; the Vercel corepack variable is not confirmed as removed |
 | [2026-12-28-1806-audit-clean-up.md](2026-12-28-1806-audit-clean-up.md) | manual-compact | The clean-up is committed as `96bc0df`; the parse5 advisory closed by an update inside the allowed ranges (no override), both audits clean, the built pages compared; the unit and browser tests, the format check and the report remain |

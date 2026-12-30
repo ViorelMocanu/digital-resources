@@ -28,7 +28,7 @@ import { Image, getImage } from 'astro:assets';
 
 export interface Props {
 	image: ImageMetadata;
-	alt?: string | undefined;
+	alt: string;
 	width: number;
 	height: number;
 	lazyLoading: boolean;

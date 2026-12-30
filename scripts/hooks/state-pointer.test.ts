@@ -1,6 +1,6 @@
+import { STARTS_PROCESSES, makeScratchDir, removeScratchDir } from '../lib/scratch-git.ts';
 import { describe, expect, it } from 'vitest';
 import { findCheckout, newestSnapshot, pointerText, renderPointer } from './state-pointer.ts';
-import { makeScratchDir, removeScratchDir } from '../lib/scratch-git.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -91,8 +91,7 @@ describe('findCheckout', () => {
 	});
 });
 
-// Each test starts real processes, several in a row, and on a busy computer one start can take seconds.
-describe('the entry point', { timeout: 60_000 }, () => {
+describe('the entry point', STARTS_PROCESSES, () => {
 	/**
 	 * Run the module as a hook, with a payload on stdin.
 	 * @param vendor The vendor argument.

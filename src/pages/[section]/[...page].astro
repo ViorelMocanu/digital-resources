@@ -51,6 +51,7 @@ const breadcrumbArray = [
 
 <Layout title={pageTitle} description={pageDescription} template="SectionPage" activeMenu={section.id} breadcrumbArray={breadcrumbArray}>
 	<div class="Hero" id="hero">
+		{/* The left column on wide screens, empty until Phase 6 brings the section pictures back */}
 		{section.data.imageUrl && <div class="HeroVisual"></div>}
 		<div class="HeroText">
 			<h1 class="HeroTitle">{section.data.title}</h1>

@@ -3,10 +3,10 @@
  * stdin, the result in the exit code and stdout. Projects and transcripts are built in this repository's own
  * gitignored tmp/ folder, never in the system temp folder and never in a tracked folder.
  */
+import { STARTS_PROCESSES, makeScratchDir, removeScratchDir } from '../lib/scratch-git.ts';
 import { afterAll, describe, expect, it } from 'vitest';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { makeScratchDir, removeScratchDir } from '../lib/scratch-git.ts';
 import { spawnSync } from 'node:child_process';
 
 const HOOK = resolve(import.meta.dirname, 'state-snapshot.mjs');
@@ -77,8 +77,7 @@ const state = (mode: string, s: Session, extra: Record<string, unknown> = {}, ex
 const grow = (s: Session, tokens: number): Session => Object.assign(s, { transcript: session(s.project.split(/[\\/]/).at(-1) ?? '', tokens).transcript });
 const scratchOf = (s: Session): string => join(s.project, 'tmp', 'compact-summaries');
 
-// Each test starts real processes, several in a row, and on a busy computer one start can take seconds.
-describe('state-snapshot hook', { timeout: 60_000 }, () => {
+describe('state-snapshot hook', STARTS_PROCESSES, () => {
 	it('stays silent below 350,000 tokens and warns at the line', () => {
 		const s = session('pressure', 349000);
 		expect(state('pressure', s)).toMatchObject({ status: 0, stdout: '' });
@@ -167,7 +166,7 @@ const clock = (iso: string): Record<string, string> => ({ STATE_HOOK_TEST_NOW: i
  */
 const warning = (result: Result): string => (JSON.parse(result.stdout) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
 
-describe('state-snapshot hook: the clock and the state file name (L-012)', { timeout: 60_000 }, () => {
+describe('state-snapshot hook: the clock and the state file name (L-012)', STARTS_PROCESSES, () => {
 	// 09:52 UTC is 18:52 in Tokyo.
 	const at1852 = clock('2026-11-24T09:52:00Z');
 

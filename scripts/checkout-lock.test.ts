@@ -19,7 +19,7 @@ import {
 	readHolderSync,
 } from './checkout-lock.ts';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { RUNNER_ROOT, findSh, isAlive, makeScratchDir, removeScratchDir, scrubbedEnv, waitFor } from './lib/scratch-git.ts';
+import { RUNNER_ROOT, STARTS_PROCESSES, findSh, isAlive, makeScratchDir, removeScratchDir, scrubbedEnv, waitFor } from './lib/scratch-git.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -370,7 +370,7 @@ async function staleSocket(address: string): Promise<void> {
 	await waitFor(() => !running(child), 'the listener to die');
 }
 
-describe("the lock on this OS's primitive", { timeout: 60_000 }, () => {
+describe("the lock on this OS's primitive", STARTS_PROCESSES, () => {
 	beforeAll(() => {
 		scratch = makeScratchDir('cl-');
 		entry = join(scratch, 'entry.mjs');
@@ -583,7 +583,7 @@ describe("the lock on this OS's primitive", { timeout: 60_000 }, () => {
 	});
 });
 
-describe('the lock with injected parts', { timeout: 60_000 }, () => {
+describe('the lock with injected parts', STARTS_PROCESSES, () => {
 	let dir = '';
 
 	beforeAll(() => {
@@ -680,8 +680,7 @@ function stubbed(body: string, stub: string): string {
 	return `node ${stub} ${body.slice(WRAPPER.length)}`;
 }
 
-// Each script starts real shells, and on a busy computer one start can take seconds.
-describe('the wrapped package.json scripts', { timeout: 60_000 }, () => {
+describe('the wrapped package.json scripts', STARTS_PROCESSES, () => {
 	const scripts = (JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf-8')) as { scripts: Record<string, string> }).scripts;
 	let dir = '';
 	let stub = '';

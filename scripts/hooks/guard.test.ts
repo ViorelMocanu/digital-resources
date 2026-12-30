@@ -15,7 +15,7 @@ import {
 } from './guard.ts';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { type Decision, type HookOutput, readHookCall, runHook } from './hook-io.ts';
-import { HOOK_ENV, RUNNER_ROOT, initScratchRepo, isolatedGitEnv, makeScratchDir, removeScratchDir, scratchGit, scrubbedEnv } from '../lib/scratch-git.ts';
+import { HOOK_ENV, RUNNER_ROOT, STARTS_PROCESSES, initScratchRepo, isolatedGitEnv, makeScratchDir, removeScratchDir, scratchGit, scrubbedEnv } from '../lib/scratch-git.ts';
 import { type Holder, TOKEN_VARIABLE, handshake } from '../checkout-lock.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -2797,8 +2797,7 @@ function spawnGuard(hint: string, payload: unknown, env: NodeJS.ProcessEnv = gua
 	return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-// Each test starts real processes, several in a row, and on a busy computer one start can take seconds.
-describe('the guard entry point, per host (D5, D6)', { timeout: 60_000 }, () => {
+describe('the guard entry point, per host (D5, D6)', STARTS_PROCESSES, () => {
 	let scratch = '';
 	let root = '';
 
@@ -3143,7 +3142,7 @@ describe('the real-holder scratch root on the CI runner', () => {
 	});
 });
 
-describe('the lock gate on a real holder (D17)', { timeout: 60_000 }, () => {
+describe('the lock gate on a real holder (D17)', STARTS_PROCESSES, () => {
 	let scratch = '';
 	let root = '';
 	let other = '';

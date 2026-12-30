@@ -132,6 +132,9 @@ export function initScratchRepo(root: string, env: NodeJS.ProcessEnv): void {
 
 // ─── Spawned processes ───────────────────────────────────────────────────────
 
+/** The options of a `describe` whose tests start real processes: on a busy computer one start can take seconds. */
+export const STARTS_PROCESSES = { timeout: 60_000 } as const;
+
 /** The `sh` that {@link findSh} found, kept for the rest of the run. */
 let foundSh: string | undefined;
 

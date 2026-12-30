@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { STARTS_PROCESSES } from '../lib/scratch-git.ts';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
@@ -149,8 +150,7 @@ describe('the launcher hook files', () => {
 	});
 });
 
-// Each test starts real processes, several in a row, and on a busy computer one start can take seconds.
-describe('the guard launchers, run as the tools run them', { timeout: 60_000 }, () => {
+describe('the guard launchers, run as the tools run them', STARTS_PROCESSES, () => {
 	const shell = process.platform === 'win32' ? (process.env['ComSpec'] ?? 'cmd.exe') : '/bin/sh';
 
 	/**
