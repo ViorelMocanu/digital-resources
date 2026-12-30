@@ -119,6 +119,8 @@ What could be wrong, what was not checked, and what was left out on purpose.
 
 | File | Trigger | What it holds |
 | --- | --- | --- |
+| [2026-12-30-0521-dependabot-403.md](2026-12-30-0521-dependabot-403.md) | pause-point | The 19 updates of Dependabot's pull request 403 made on `main`, two overrides gone, the pages pixel-identical, uncommitted; a new minimatch advisory fails the CI audits until its fix passes the seven-day wait (2027-01-02) or the owner makes an exception |
+| [2026-12-30-0336-parse5-advisory.md](2026-12-30-0336-parse5-advisory.md) | manual-compact | The parse5 fix is pushed and CI is green on `46e1ad3`; why Dependabot's pull request 403 fails (two overrides no longer needed); `/simplify` is due from `226b6fa`; the Vercel corepack variable is not confirmed as removed |
 | [2026-12-28-1806-audit-clean-up.md](2026-12-28-1806-audit-clean-up.md) | manual-compact | The clean-up is committed as `96bc0df`; the parse5 advisory closed by an update inside the allowed ranges (no override), both audits clean, the built pages compared; the unit and browser tests, the format check and the report remain |
 | [2026-12-28-1659-code-graph-pilot.md](2026-12-28-1659-code-graph-pilot.md) | pause-point | Code graph pilot measured, verdict no: every run correct with and without it, no real saving; the report is `docs/agent/code-graph-pilot.md`; the owner decides about the integration; `parse5` fails the CI audits on `main` |
 | [2026-12-28-1647-code-graph-pilot.md](2026-12-28-1647-code-graph-pilot.md) | pause-point | Pilot of a local code graph for agents (SpannerCG, change code-graph-pilot) in its own worktree: questions frozen, runs without the tool done, integration built; the runs with it, the report and the checks remain |

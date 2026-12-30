@@ -1,14 +1,25 @@
 ---
 // No Tweet embed: X's oEmbed endpoint answers the build with HTTP 403, so the demo tweet drew nothing and logged an
 // error in every build.
+import {
+	EmailShareButton,
+	FacebookShareButton,
+	HackerNewsShareButton,
+	LinkedInShareButton,
+	RedditShareButton,
+	SocialShare,
+	TwitterShareButton,
+	WhatsAppShareButton,
+} from 'astro-social-share';
 import { Vimeo, YouTube } from 'astro-embed';
 import Layout from '@layouts/Layout.astro';
 import { Content as Readme } from '../../README.md';
-import { SocialShare } from 'astro-social-share';
 //import ResourceTOC from '@components/ResourceTOC.astro';
 
 const pageTitle = 'Resurse.dev @TODO';
 const pageDescription = '@TODO: scrie descrierea';
+// Named here because the package shows every network it knows, and a new release can add some.
+const shareButtons = [TwitterShareButton, FacebookShareButton, HackerNewsShareButton, LinkedInShareButton, RedditShareButton, EmailShareButton, WhatsAppShareButton];
 ---
 
 <Layout title={pageTitle} description={pageDescription} template="HomePage">
@@ -18,7 +29,7 @@ const pageDescription = '@TODO: scrie descrierea';
 			<Readme />
 			<a href="/r">Resurse</a>
 			<div style="background: white; padding: 1rem">
-				<SocialShare description={pageDescription} title={pageTitle} />
+				<SocialShare buttons={shareButtons} description={pageDescription} title={pageTitle} />
 			</div>
 			<Vimeo id="https://vimeo.com/824922485" />
 			<YouTube id="0vFIq5y9hgg" />

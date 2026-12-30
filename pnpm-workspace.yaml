@@ -17,7 +17,7 @@ allowBuilds:
 # One range for a package that more than one place names: package.json and the override below refer to it as
 # `catalog:`, which pnpm 11 prefers to the `$name` form.
 catalog:
-    'astro': '^7.4.14'
+    'astro': '^7.5.2'
 
 overrides:
     # The plugin lists one exact, old Astro as its own dependency, which installed a second, vulnerable copy of Astro
@@ -45,10 +45,8 @@ overrides:
     # fix for an open advisory (4.59.0). An update inside the range did not move it; this does. The site itself is
     # not built with rollup.
     'rollup@<4.59.0': '^4.59.0'
-    # The three below close the last advisories among the development tools. None of these packages reaches the
+    # The two below close the last advisories among the development tools. None of these packages reaches the
     # site. Each parent pins or caps a version that has an advisory; remove a line when its parent catches up.
-    # markdownlint (under markdownlint-cli 0.50.0) pins re2js 2.8.6 exactly; the fix is the next patch.
-    'markdownlint>re2js': '2.8.7'
     # micromark-extension-math (under markdownlint) caps katex below the fixed 0.18.2. The linter reads the math
     # syntax and never renders it.
     'micromark-extension-math>katex': '^0.18.2'
@@ -59,10 +57,6 @@ overrides:
     '@eslint/config-array>minimatch': '^11.0.12'
     '@typescript-eslint/typescript-estree>minimatch': '^11.0.12'
     'markdownlint-cli>minimatch': '^11.0.12'
-    # satori (the share-card renderer) pins fflate 0.7.3 exactly, and every fflate 0.7 below 0.7.5 has an open
-    # advisory (an endless loop in unzipSync). satori calls only inflateSync, so the site never reached the flaw;
-    # the override keeps the audit honest. 0.7.5 is the fix on the same line. Remove when satori asks for it itself.
-    'satori>fflate': '0.7.5'
     # routing-utils (under the Vercel adapter) pins path-to-regexp 6.1.0 exactly, and every 6.x below 6.3.0 has an
     # open advisory (backtracking regular expressions). It already carries 6.3.0 under an alias and compares the two;
     # the one pattern the site sends it, the /_astro/ header, compiles the same in both. pnpm 10's audit never sees
