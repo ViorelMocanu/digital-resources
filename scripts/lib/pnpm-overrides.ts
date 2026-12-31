@@ -160,29 +160,19 @@ function caughtUp(asked: string | undefined, forced: string): boolean {
  * when the resolver would have picked a fixed version without help, so they only expire with their dependants.
  * @param overrides The overrides, by selector.
  * @param manifests The installed packages.
- * @param rootRanges The root package's own ranges, for values written `$name`.
  * @param catalog The catalog's ranges, for values written `catalog:`, which name the overridden package's entry.
  * @returns One line per stale override; empty when every override still has work to do.
+ * @throws {Error} When a value is neither a range, `-` (the package is removed) nor a `catalog:` the catalog knows.
  */
-export function staleOverrides(
-	overrides: Record<string, string>,
-	manifests: readonly Manifest[],
-	rootRanges: Record<string, string>,
-	catalog: Record<string, string> = {}
-): string[] {
+export function staleOverrides(overrides: Record<string, string>, manifests: readonly Manifest[], catalog: Record<string, string>): string[] {
 	const stale: string[] = [];
 	for (const [selector, value] of Object.entries(overrides)) {
 		const [left = '', second] = selector.split('>');
 		const [first, selected] = splitRange(left);
 		const overridden = second ?? first;
-		let forced: string | undefined = value;
-		if (value.startsWith('$')) {
-			forced = rootRanges[value.slice(1)];
-			if (forced === undefined) throw new Error(`${selector}: the root package has no range for ${value.slice(1)}`);
-		} else if (value === 'catalog:') {
-			forced = catalog[overridden];
-			if (forced === undefined) throw new Error(`${selector}: the catalog has no range for ${overridden}`);
-		}
+		const forced = value === 'catalog:' ? catalog[overridden] : value;
+		if (forced === undefined) throw new Error(`${selector}: the catalog has no range for ${overridden}`);
+		if (forced !== '-' && validRange(forced) === null) throw new Error(`${selector}: cannot read the value ${forced}`);
 
 		if (second === undefined) {
 			const asked = manifests.some((manifest) => (selected === undefined ? declared(manifest, first) !== undefined : overlap(declared(manifest, first), selected)));

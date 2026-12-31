@@ -64,17 +64,19 @@ describe('staleOverrides', () => {
 
 	// pnpm 11 deprecates $name in overrides in favour of a catalog (OpenSpec change runtime-node26-pnpm11).
 	it("reads a catalog: value as the catalog's range for the package it overrides", () => {
-		expect(staleOverrides({ 'plugin>framework': 'catalog:' }, installed, {}, { framework: '^7.4.14' })).toEqual([]);
-		expect(staleOverrides({ 'plugin>framework': 'catalog:' }, installed, {}, { framework: '^4.0.0' })).toEqual(['plugin>framework: plugin@0.3.0 already asks for 4.0.0']);
+		expect(staleOverrides({ 'plugin>framework': 'catalog:' }, installed, { framework: '^7.4.14' })).toEqual([]);
+		expect(staleOverrides({ 'plugin>framework': 'catalog:' }, installed, { framework: '^4.0.0' })).toEqual(['plugin>framework: plugin@0.3.0 already asks for 4.0.0']);
 	});
 
 	it('refuses a catalog: value the catalog has no range for', () => {
-		expect(() => staleOverrides({ 'plugin>framework': 'catalog:' }, installed, {}, {})).toThrow('plugin>framework: the catalog has no range for framework');
+		expect(() => staleOverrides({ 'plugin>framework': 'catalog:' }, installed, {})).toThrow('plugin>framework: the catalog has no range for framework');
 	});
 
-	it("reads a $name value as the root package's own range for that name", () => {
-		expect(staleOverrides({ 'plugin>framework': '$framework' }, installed, { framework: '^7.4.7' })).toEqual([]);
-		expect(staleOverrides({ 'plugin>framework': '$framework' }, installed, { framework: '^4.0.0' })).toEqual(['plugin>framework: plugin@0.3.0 already asks for 4.0.0']);
+	// The older $name form is one of these: pnpm 11 deprecates it, and no override here uses it.
+	it('refuses a value it cannot read as a range, so no override goes unchecked', () => {
+		expect(() => staleOverrides({ 'plugin>framework': '$framework' }, installed, {})).toThrow('plugin>framework: cannot read the value $framework');
+		expect(() => staleOverrides({ 'plugin>framework': 'catalog:tools' }, installed, {})).toThrow('plugin>framework: cannot read the value catalog:tools');
+		expect(() => staleOverrides({ 'plugin>framework': 'latest' }, installed, {})).toThrow('plugin>framework: cannot read the value latest');
 	});
 });
 
@@ -131,19 +133,14 @@ describe('staleOverrides, selector forms', () => {
 		expect(staleOverrides({ matcher: '^11.0.1' }, installed, {})).toEqual([]);
 		expect(staleOverrides({ vanished: '^1.0.0' }, installed, {})).toEqual(['vanished: no installed package asks for vanished']);
 	});
-
-	it('refuses a $name value the root package has no range for', () => {
-		expect(() => staleOverrides({ 'plugin>framework': '$framework' }, installed, {})).toThrow('plugin>framework: the root package has no range for framework');
-	});
 });
 
 describe('this repository', () => {
 	it('has no override that outlived its reason', () => {
 		const workspace = readFileSync(resolve(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
 		const overrides = readOverrides(workspace);
-		const root = JSON.parse(readFileSync(resolve(repoRoot, 'package.json'), 'utf8')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
 
 		expect(Object.keys(overrides).length).toBeGreaterThan(0);
-		expect(staleOverrides(overrides, installedManifests(repoRoot), { ...root.devDependencies, ...root.dependencies }, readCatalog(workspace))).toEqual([]);
+		expect(staleOverrides(overrides, installedManifests(repoRoot), readCatalog(workspace))).toEqual([]);
 	});
 });

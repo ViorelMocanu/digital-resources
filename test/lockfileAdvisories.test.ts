@@ -1,9 +1,7 @@
-// Advisories that pnpm 10's audit cannot see. Its audit sends the registry a tree in which each package's
-// dependencies are keyed by their real name, so when one package depends on two versions of the same package and
-// one of them sits under an alias, the alias overwrites the other and the registry never hears of it.
-// @vercel/routing-utils (under the Vercel adapter) depends on path-to-regexp 6.1.0 and on 6.3.0 under the alias
-// path-to-regexp-updated, which hid 6.1.0 (GHSA-9wv6-86v2-598j, high) from pnpm audit --prod in CI. An override in
-// pnpm-workspace.yaml removes 6.1.0; this test keeps it from coming back unnoticed.
+// @vercel/routing-utils (under the Vercel adapter) depends on path-to-regexp 6.1.0 (GHSA-9wv6-86v2-598j, high) and on
+// 6.3.0 under the alias path-to-regexp-updated. An override in pnpm-workspace.yaml removes 6.1.0; this test keeps it
+// from coming back. pnpm 10's audit missed it behind the alias. pnpm 11's finds it, but needs the network, so
+// pnpm verify does not run it.
 import { describe, expect, it } from 'vitest';
 import { lockedPackages } from '../scripts/lib/pnpm-overrides.ts';
 import { readFileSync } from 'node:fs';
@@ -20,7 +18,7 @@ function lockedVersions(name: string): string[] {
 	return locked.filter((key) => key.startsWith(`${name}@`)).map((key) => key.slice(name.length + 1));
 }
 
-describe('advisories that pnpm audit cannot see', () => {
+describe('path-to-regexp in the lockfile', () => {
 	it('holds path-to-regexp, so the check below has something to check', () => {
 		expect(lockedVersions('path-to-regexp').length).toBeGreaterThan(0);
 	});
