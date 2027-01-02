@@ -119,6 +119,7 @@ What could be wrong, what was not checked, and what was left out on purpose.
 
 | File | Trigger | What it holds |
 | --- | --- | --- |
+| [2026-12-31-0540-package-updates.md](2026-12-31-0540-package-updates.md) | pause-point | The owner chose option A for the packages: on 2027-01-02 every update inside the ranges with minimatch, then four new major versions one at a time; the plan is the OpenSpec change `package-updates-january-2027`, and the T3 task of that day follows it |
 | [2026-12-30-2227-pnpm-10-leftovers.md](2026-12-30-2227-pnpm-10-leftovers.md) | pause-point | The second security audit and the `$name` form of the override check removed (owner's A), checked, uncommitted; which packages have newer versions, and the decision which of them come after minimatch on 2027-01-02 |
 | [2026-12-30-2153-simplify-8.md](2026-12-30-2153-simplify-8.md) | pause-point | The eighth simplify run (base `226b6fa`) applied and checked, uncommitted; the minimatch update is scheduled for 2027-01-02, 10:00; the owner decides whether the second audit and the `$name` form of the override check, both leftovers of pnpm 10, go |
 | [2026-12-30-2138-dependabot-403.md](2026-12-30-2138-dependabot-403.md) | manual-compact | The 19 updates are committed as `5d556d1`, not pushed; the owner chose to wait with minimatch: the update is to be scheduled for 2027-01-02, then the eighth `/simplify` run with base `226b6fa` |
