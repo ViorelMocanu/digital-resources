@@ -8,7 +8,6 @@
 				"ignoreProperties": ["appearance", "text-size-adjust", "-webkit-text-size-adjust"]
 			}
 		],
-		"declaration-block-single-line-max-declarations": 20,
 		"at-rule-empty-line-before": [
 			"always",
 			{

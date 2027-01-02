@@ -8,16 +8,15 @@ minimumReleaseAge: 10080
 # them. pnpm 11 no longer reads this from .npmrc (OpenSpec change runtime-node26-pnpm11).
 shamefullyHoist: true
 
-# pnpm 11 stops an install when a dependency has an install script this list does not name, and Vercel's install
-# runs scripts. The site builds without any of them (CI installs with --ignore-scripts). The one script in the tree,
-# from @vercel/speed-insights, only reads .env files to print a hint for Next.js projects, so it stays off.
-allowBuilds:
-    '@vercel/speed-insights': false
+# There is no allowBuilds list, because no package installed on Windows or Linux has an install script (January 2027;
+# the one in the tree, fsevents, is for macOS). When an update brings one, name it here (`allowBuilds:`, then the
+# package with true or false): pnpm 11 stops an install on a script the list does not name, and only Vercel's install
+# would show it, because CI and this repository's own instructions install with --ignore-scripts.
 
 # One range for a package that more than one place names: package.json and the override below refer to it as
 # `catalog:`, which pnpm 11 prefers to the `$name` form.
 catalog:
-    'astro': '^7.5.2'
+    'astro': '^7.5.3'
 
 overrides:
     # The plugin lists one exact, old Astro as its own dependency, which installed a second, vulnerable copy of Astro
@@ -50,24 +49,16 @@ overrides:
     # micromark-extension-math (under markdownlint) caps katex below the fixed 0.18.2. The linter reads the math
     # syntax and never renders it.
     'micromark-extension-math>katex': '^0.18.2'
-    # Four development tools ask for minimatch 10; the first fix was in 11.0.1, and 11.0.12 clears the advisories
-    # published since (December 2026). Each is named, so the override reaches no other package. Checked after the
+    # Four development tools ask for minimatch 10; the first fix was in 11.0.1, and 11.0.25 clears the advisories
+    # published since (January 2027). Each is named, so the override reaches no other package. Checked after the
     # first change: eslint lints the same 77 files with the same result.
-    'eslint>minimatch': '^11.0.12'
-    '@eslint/config-array>minimatch': '^11.0.12'
-    '@typescript-eslint/typescript-estree>minimatch': '^11.0.12'
-    'markdownlint-cli>minimatch': '^11.0.12'
+    'eslint>minimatch': '^11.0.25'
+    '@eslint/config-array>minimatch': '^11.0.25'
+    '@typescript-eslint/typescript-estree>minimatch': '^11.0.25'
+    'markdownlint-cli>minimatch': '^11.0.25'
     # routing-utils (under the Vercel adapter) pins path-to-regexp 6.1.0 exactly, and every 6.x below 6.3.0 has an
     # open advisory (backtracking regular expressions). It already carries 6.3.0 under an alias and compares the two;
     # the one pattern the site sends it, the /_astro/ header, compiles the same in both. pnpm 10's audit missed
     # 6.1.0 behind the alias; test/lockfileAdvisories.test.ts keeps it out, also without a network. Remove when
     # routing-utils asks for 6.3.0 or later itself.
     '@vercel/routing-utils>path-to-regexp': '6.3.0'
-
-packageExtensions:
-    # This package (under @astrojs/check) ships @emnapi/core 1.11.3 but leaves the matching runtime to a peer that
-    # also accepts 2.0 prereleases. pnpm picked a prerelease, the two halves did not fit, and `astro check` crashed
-    # on start. Giving the package its runtime directly fixes that. Remove when @astrojs/check brings a later version.
-    '@astrojs/astro2tsx@0.1.3':
-        dependencies:
-            '@emnapi/runtime': 1.11.3

@@ -58,13 +58,13 @@
 	"dependencies": {
 		"@astrojs/markdown-remark": "^7.4.0",
 		"@astrojs/sitemap": "^3.7.8",
-		"@astrojs/vercel": "^11.0.22",
-		"@vercel/speed-insights": "^1.0.12",
+		"@astrojs/vercel": "^12.0.3",
+		"@vercel/speed-insights": "^2.1.1",
 		"astro": "catalog:",
 		"astro-embed": "^0.14.0",
 		"astro-simpleanalytics-plugin": "^0.5.0",
 		"astro-social-share": "^2.2.0",
-		"sass-embedded": "^1.107.1",
+		"sass-embedded": "^1.109.0",
 		"satori": "0.67.1",
 		"sharp": "^0.35.6"
 	},
@@ -80,17 +80,17 @@
 		"astro-eslint-parser": "^3.2.0",
 		"eslint": "^10.17.0",
 		"eslint-plugin-astro": "^3.2.3",
-		"eslint-plugin-jsdoc": "^65.9.1",
+		"eslint-plugin-jsdoc": "^65.10.1",
 		"eslint-plugin-jsx-a11y": "^6.10.2",
 		"husky": "^9.1.7",
 		"markdownlint-cli": "^0.50.1",
 		"prettier": "3.10.3",
 		"prettier-plugin-astro": "1.1.2",
 		"semver": "^7.8.6",
-		"stylelint": "^17.16.0",
-		"stylelint-config-standard-scss": "^17.0.0",
+		"stylelint": "^18.3.0",
+		"stylelint-config-standard-scss": "^18.0.0",
 		"typescript": "^6.0.3",
-		"typescript-eslint": "^8.76.0",
+		"typescript-eslint": "^8.77.0",
 		"vitest": "^5.1.2"
 	}
 }
